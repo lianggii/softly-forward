@@ -39,7 +39,8 @@ jobs:
       - run: pnpm test:e2e
       - run: pnpm desktop:build:rpm
       - name: Create package checksum
-        run: sha256sum src-tauri/target/release/bundle/rpm/*.rpm > SHA256SUMS
+        working-directory: src-tauri/target/release/bundle/rpm
+        run: sha256sum *.rpm > "$GITHUB_WORKSPACE/SHA256SUMS"
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
@@ -48,13 +49,12 @@ jobs:
           body: |
             ## Fedora Linux x86_64
 
-            Download the `.rpm` package below and install it with:
+            Download the `.rpm` package and `SHA256SUMS` below. In the download folder, verify and install it with:
 
             ```sh
+            sha256sum -c SHA256SUMS
             sudo dnf install ./Flow-*.rpm
             ```
-
-            Verify the downloaded package with `SHA256SUMS` before installing.
           files: |
             src-tauri/target/release/bundle/rpm/*.rpm
             SHA256SUMS

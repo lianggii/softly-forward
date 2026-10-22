@@ -7,10 +7,11 @@ Flow adalah aplikasi produktivitas personal offline-first untuk mengatur rutinit
 ## Unduh dan pasang di Fedora
 
 1. Buka bagian **Releases** di halaman repository ini.
-2. Unduh file `.rpm` dari versi terbaru.
-3. Buka Terminal di folder unduhan, lalu jalankan:
+2. Unduh file `.rpm` dan `SHA256SUMS` dari versi terbaru.
+3. Buka Terminal di folder unduhan, verifikasi paket, lalu jalankan:
 
    ```sh
+   sha256sum -c SHA256SUMS
    sudo dnf install ./Flow-0.1.0-1.x86_64.rpm
    ```
 
