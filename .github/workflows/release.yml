@@ -1,0 +1,60 @@
+name: Build Linux release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # Tauri recommends building against an older supported glibc baseline.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential curl wget file libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev libwebkit2gtk-4.1-dev \
+            patchelf rpm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: pnpm install --frozen-lockfile
+      - name: Ensure the release tag matches the app version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          test "$GITHUB_REF_NAME" = "v$version"
+      - run: pnpm test
+      - run: pnpm exec playwright install --with-deps firefox
+      - run: pnpm test:e2e
+      - run: pnpm desktop:build:rpm
+      - name: Create package checksum
+        run: sha256sum src-tauri/target/release/bundle/rpm/*.rpm > SHA256SUMS
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Flow ${{ github.ref_name }}
+          generate_release_notes: true
+          body: |
+            ## Fedora Linux x86_64
+
+            Download the `.rpm` package below and install it with:
+
+            ```sh
+            sudo dnf install ./Flow-*.rpm
+            ```
+
+            Verify the downloaded package with `SHA256SUMS` before installing.
+          files: |
+            src-tauri/target/release/bundle/rpm/*.rpm
+            SHA256SUMS

@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+src-tauri/target/
+.env
+.env.*
+!.env.example
+*.rpm
+*.flow-backup*.json
+flow-backups/
+outputs/
+work/
