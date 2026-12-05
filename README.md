@@ -1,76 +1,82 @@
 # Softly Forward
 
-Softly Forward adalah ruang kerja personal untuk menyusun hari dengan lebih ringan: rutinitas, task, agenda, habits, notes, dan journal berada dalam satu aplikasi. Aplikasi ini local-first dan offline-capable. Data tetap berada di perangkat; tidak ada akun, server aplikasi, analytics, atau sinkronisasi cloud.
+Softly Forward is a personal workspace for planning your day with less friction. Routines, tasks, agenda, habits, notes, and journal live in one app. It is local-first and works offline. Your data stays on your device by default; no account, app server, analytics, or cloud sync is required.
 
-> **Status rilis:** versi publik terakhir di GitHub adalah `0.1.0` untuk Fedora Linux x86_64. Versi source ini `1.1.0`; versi ini disiapkan di branch `main` dan belum diberi tag atau dipublikasikan sebagai release.
+> **Release status:** The latest public GitHub release is `0.1.0` for Fedora Linux x86_64. This source version is `1.1.0`, prepared on `main` but not tagged or published as a release.
 
-## Instalasi Fedora
+## Install on Fedora
 
-1. Buka halaman **Releases** repository ini.
-2. Unduh paket `.rpm` dan `SHA256SUMS` dari rilis yang diinginkan.
-3. Dari folder unduhan, verifikasi lalu pasang paket:
+1. Open this repository's **Releases** page.
+2. Download the `.rpm` package and `SHA256SUMS` from the release you want.
+3. From your downloads folder, verify and install the package:
 
    ```sh
    sha256sum -c SHA256SUMS
    sudo dnf install ./*.rpm
    ```
 
-4. Buka **Softly Forward** dari menu aplikasi.
+4. Open **Softly Forward** from your application menu.
 
-Paket Fedora x86_64 memerlukan GTK 3, WebKitGTK 4.1, dan libappindicator. DNF memasang dependensi yang tersedia dari repositori Fedora.
+The Fedora x86_64 package requires GTK 3, WebKitGTK 4.1, and libappindicator. DNF installs available dependencies from the Fedora repositories.
 
-### Beralih dari Flow
+### Switching from Flow
 
-Tutup aplikasi Flow yang lama sebelum membuka Softly Forward. Penyimpanan lokal lama tetap dipakai agar task, rutinitas, journal, dan preferensi tidak hilang. Setelah Softly Forward berhasil dibuka, paket lama dapat dihapus dengan:
+Close the old Flow app before opening Softly Forward. The app keeps using the existing local storage so your tasks, routines, journal, and preferences remain available. Once Softly Forward opens successfully, you can remove the old package with:
 
 ```sh
 sudo dnf remove flow
 ```
 
-Penghapusan paket tidak menghapus data personal. Database serta folder profil desktop mempertahankan jalur internal lama agar data tetap terbaca. Preferensi lama disalin ke nama kunci Softly Forward saat aplikasi pertama kali dibuka; data lama tidak dihapus. Softly Forward juga tetap menerima file backup dan tautan notes yang dibuat aplikasi lama.
+Removing the package does not delete personal data. The database and desktop profile folder retain their old internal paths so existing data remains readable. On first launch, old preferences are copied to the Softly Forward keys; the old data is not deleted. Softly Forward also continues to accept backups and note links created by the old app.
 
-## Fitur
+## Features
 
-- **Today:** melihat rutinitas, task terjadwal, dan acara pada tanggal pilihan. Hari yang sudah diselesaikan menampilkan ringkasan.
-- **Routines dan Life Areas:** mengatur rutinitas per hari, tanggal, atau pola rotasi. Blok waktu bisa disesuaikan; adaptasi hanya mengatur ulang rutinitas tersisa dalam blok aktif, dengan mempertimbangkan acara kalender.
-- **Tasks dan Projects:** menangkap task di Inbox, mengelompokkan pekerjaan dalam project dan Life Areas, lalu mengelola goal, milestone, checklist, estimasi usaha, jadwal berulang, dan waktu yang dicatat.
-- **Habits:** mencatat jumlah, durasi, atau keduanya. Catatan lama tetap tersimpan meski rutinitas atau habit diubah.
-- **Calendar:** mengelola agenda, janji, dan outing.
-- **Notes:** membuat notebook dan notes, menyematkan, memberi tag, mencari, serta memformat isi dengan Markdown.
-- **Journal dan Finish Day:** menulis refleksi harian, mencatat mood, meninjau aktivitas yang selesai atau terlewat, dan membuka kembali riwayat hari sebelumnya.
-- **Settings:** memilih tema system, light, dark, atau Dracula; memilih palette; mengatur pengingat serta waktu Finish Day.
-- **Recovery dan backup:** memulihkan task yang diarsipkan atau dihapus, melihat versi task sebelumnya, dan mengekspor atau memulihkan seluruh data melalui file JSON.
-- **Sidebar dan pencarian:** mengubah lebar sidebar, menyembunyikannya, dan mencari task, project, Life Area, serta isi notes.
+- **Today:** View routines, scheduled tasks, and events for a selected date. A completed day shows a summary.
+- **Routines and Life Areas:** Organize routines by weekday, date, or rotation. Adjust time blocks; adaptive scheduling only reorders the remaining routines in the active block and takes calendar events into account.
+- **Tasks and Projects:** Capture tasks in the Inbox, group work into projects and Life Areas, and manage goals, milestones, checklists, effort estimates, recurring schedules, and logged time.
+- **Habits:** Track a count, duration, or both. Existing logs stay saved even when a routine or habit changes.
+- **Calendar:** Manage your agenda, appointments, and outings.
+- **Notes:** Create notebooks and notes, pin and tag them, search, and format their content with Markdown.
+- **Journal and Finish Day:** Write daily reflections, record your mood, review completed or missed activities, and revisit previous days.
+- **Settings:** Choose the system, light, dark, or Dracula theme; choose color palettes; and set reminders and the Finish Day time.
+- **Recovery and backups:** Restore archived or deleted tasks, view earlier task versions, and export or restore all data with a JSON file.
+- **Sidebar and search:** Resize or hide the sidebar and search tasks, projects, Life Areas, and note content.
 
-## Data, privasi, sync, dan backup
+## Data, privacy, sync, and backups
 
-Softly Forward tetap local-first: data workspace disimpan di IndexedDB dan perubahan tetap bisa dibuat saat offline. Sync Google bersifat opsional. Setelah Firebase dikonfigurasi dan kamu masuk dengan akun Google yang sama, perubahan workspace akan disinkronkan saat perangkat online. Data workspace di cloud dibatasi ke akun yang sedang masuk melalui Firestore Security Rules; preferensi perangkat, izin notifikasi, dan suara tetap lokal. Backup JSON tetap tersedia dan tidak diunggah otomatis.
+Softly Forward is local-first: workspace data is stored in IndexedDB, and you can keep making changes offline. Google sync is optional. After Firebase is configured and you sign in with the same Google account, workspace changes sync when the device is online. Cloud workspace data is restricted to the signed-in account by Firestore Security Rules; device preferences, notification permissions, and sounds stay local. JSON backups remain available and are never uploaded automatically.
 
-Saat pindah dari preview browser ke aplikasi Linux atau Android, IndexedDB masing-masing aplikasi terpisah. Ekspor backup JSON dari preview yang menyimpan data kamu, pulihkan backup itu di aplikasi Linux sebelum masuk dan sync pertama, lalu login di Android dengan akun Google yang sama.
+When moving from the browser preview to the Linux or Android app, each app has a separate IndexedDB. Export a JSON backup from the preview that contains your data, restore it in the Linux app before your first sign-in and sync, then sign in on Android with the same Google account.
 
-Jika note yang sama diedit di dua perangkat saat keduanya offline, kedua isi dipertahankan: versi cloud tetap di note utama dan versi lokal disimpan sebagai “conflict copy”. Perubahan pada record lain disatukan berdasarkan waktu pembaruan. Menghapus data lokal yang sebelumnya sudah disinkronkan akan mengirim tombstone agar penghapusan ikut tersinkron.
+If the same note is edited on two devices while both are offline, both versions are preserved: the cloud version stays in the main note, and the local version is saved as a “conflict copy.” Changes to other records are merged based on their update times. Deleting local data that has already been synced sends a tombstone so the deletion syncs as well.
 
-### Menyiapkan Firebase Spark
+### Set up Firebase Spark
 
-1. Buat project Firebase pada paket Spark, aktifkan **Authentication → Google**, lalu buat database **Cloud Firestore**.
-2. Daftarkan aplikasi web di project tersebut dan salin konfigurasi web Firebase.
-3. Salin `.env.example` menjadi `.env.local`, lalu isi `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, dan `VITE_FIREBASE_APP_ID` dari konfigurasi tadi. Untuk login Android native, tambahkan `VITE_FIREBASE_WEB_CLIENT_ID` dari konfigurasi Authentication → Google. File `.env.local` diabaikan Git dan nilainya dibundel saat build.
-4. Pasang isi `firestore.rules` lewat tab **Rules** di Firebase Console, lalu terbitkan. Aturan membatasi data ke path milik UID akun yang masuk dan menolak penghapusan dokumen cloud secara fisik.
-5. Jalankan ulang atau build aplikasi. Pada perangkat pertama, masuk dari Settings untuk menggabungkan workspace lokal ke cloud; perangkat berikutnya mengunduh workspace akun yang sama.
+1. Create a Firebase project on the Spark plan, enable **Authentication → Google**, and create a **Cloud Firestore** database.
+2. Register a web app in the project and copy its Firebase web configuration.
+3. Copy `.env.example` to `.env.local`, then fill in `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, and `VITE_FIREBASE_APP_ID` from that configuration. For native Android sign-in, also add `VITE_FIREBASE_WEB_CLIENT_ID` from Authentication → Google. Git ignores `.env.local`, and its values are bundled at build time.
+4. Publish the contents of `firestore.rules` from the **Rules** tab in the Firebase Console. The rules restrict data to the signed-in user's UID path and reject physical deletion of cloud documents.
+5. Restart or rebuild the app. On the first device, sign in from Settings to merge the local workspace into the cloud. Other devices download the same account's workspace.
 
-Untuk menggunakan Firebase CLI, pilih project yang sama lalu jalankan `firebase deploy --only firestore:rules`. Jangan pernah menaruh service account key di aplikasi. Kunci konfigurasi web Firebase memang dipakai client; perlindungan akses data dilakukan oleh Security Rules.
+To use the Firebase CLI, select the same project and run `firebase deploy --only firestore:rules`. Never put a service account key in the app. The Firebase web configuration key is used by the client; Security Rules protect access to data.
 
-Google OAuth harus diaktifkan di Authentication. Preview browser memakai Firebase Auth popup. Aplikasi Android memakai Credential Manager dan mengirim Google ID token ke Firebase Auth. Aplikasi desktop Tauri membuka browser sistem untuk login lalu mengembalikan token sekali pakai melalui koneksi loopback lokal; halaman login tidak dibuka di WebView tertanam.
+Enable Google OAuth in Authentication. The browser preview uses the Firebase Auth popup. The Android app uses Credential Manager and sends the Google ID token to Firebase Auth. The Tauri desktop app opens the system browser for sign-in, then receives a one-time token through a local loopback connection; the sign-in page is never opened in an embedded WebView.
 
-Sebelum login Android dapat diuji, daftarkan Android app di Firebase dengan package ID `app.softlyforward.productivity` dan tambahkan SHA-1 sertifikat debug `C9:21:12:3E:79:44:C1:0A:23:B0:EC:CB:AA:E6:85:43:F0:CD:20:16` pada **Project settings → Your apps**. Fingerprint debug dapat dilihat dengan `keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android`. Untuk build APK lokal di Linux, jalankan `source scripts/android-env.sh`, lalu `pnpm android:build:apk`. Build release yang didistribusikan memerlukan sertifikat release sendiri dan SHA-1 release itu juga harus ditambahkan di Firebase.
+Before testing Android sign-in, register the Android app in Firebase with package ID `app.softlyforward.productivity` and add the debug certificate SHA-1 `C9:21:12:3E:79:44:C1:0A:23:B0:EC:CB:AA:E6:85:43:F0:CD:20:16` under **Project settings → Your apps**. You can find the debug fingerprint with:
 
-Tanpa konfigurasi Firebase, data tetap hanya berada di perangkat. Untuk memindahkan data sekarang, ekspor backup JSON dari perangkat sumber lalu pulihkan di perangkat tujuan. Pemulihan menggantikan data di perangkat tujuan setelah konfirmasi. File backup dapat berisi data pribadi, jadi simpan dengan aman.
+```sh
+keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android
+```
 
-Softly Forward menerima backup lama yang dibuat sebelum pergantian nama. Database lokal dan lokasi profil desktop mempertahankan namespace sebelumnya; preferensi dipindahkan dengan menyalin nilainya ke kunci baru tanpa menghapus kunci lama. Menginstal aplikasi di perangkat baru tetap memulai dengan data kosong sampai backup dipulihkan.
+To build a local APK on Linux, run `source scripts/android-env.sh`, then `pnpm android:build:apk`. A distributed release build requires its own release certificate, and that certificate's SHA-1 must also be added to Firebase.
 
-## Menjalankan dari source
+Without Firebase configuration, data stays only on the device. To move data now, export a JSON backup from the source device and restore it on the destination. Restoring replaces data on the destination after confirmation. Backup files may contain personal data, so store them safely.
 
-Di Fedora, siapkan Node.js 22.12+, pnpm 11, Rust stable, serta dependensi Tauri:
+Softly Forward accepts backups made before the rename. The local database and desktop profile location retain their previous namespace; preferences are copied to the new keys without deleting the old keys. A new device starts with empty data until you restore a backup.
+
+## Run from source
+
+On Fedora, install Node.js 22.12+, pnpm 11, stable Rust, and the Tauri dependencies:
 
 ```sh
 sudo dnf install webkit2gtk4.1-devel openssl-devel curl wget file \
@@ -78,38 +84,38 @@ sudo dnf install webkit2gtk4.1-devel openssl-devel curl wget file \
   gcc gcc-c++ make rpm-build
 ```
 
-Dari folder repository:
+From the repository folder:
 
 ```sh
 pnpm install
-pnpm desktop:dev       # jalankan aplikasi desktop
-pnpm build             # build UI web dan PWA
-pnpm test              # unit dan integrasi
-pnpm test:e2e          # workflow browser
-pnpm desktop:build:rpm # buat paket Fedora
+pnpm desktop:dev       # run the desktop app
+pnpm build             # build the web UI and PWA
+pnpm test              # unit and integration tests
+pnpm test:e2e          # browser workflows
+pnpm desktop:build:rpm # create a Fedora package
 ```
 
-Paket lokal dibuat di `src-tauri/target/release/bundle/rpm/`. Rilis dibuat dengan tag `vX.Y.Z` yang sama dengan versi di `package.json`, `src-tauri/tauri.conf.json`, dan `src-tauri/Cargo.toml`. GitHub Actions menjalankan pemeriksaan, membuat RPM, lalu mengunggah checksum SHA-256.
+Local packages are created in `src-tauri/target/release/bundle/rpm/`. Releases use a `vX.Y.Z` Git tag matching the versions in `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`. GitHub Actions runs checks, creates an RPM, and uploads a SHA-256 checksum.
 
-### Windows dan Android
+### Windows and Android
 
-UI dan data layer yang sama digunakan lintas target. System tray dan minimize-on-close hanya tersedia di desktop.
+The same UI and data layer are shared across targets. The system tray and minimize-on-close behavior are desktop-only.
 
-- **Windows:** jalankan `pnpm desktop:build:windows` di Windows dengan Rust stable, Node.js/pnpm, Visual Studio C++ Build Tools, dan WebView2. Tauri membuat installer MSI dan NSIS.
-- **Android:** siapkan Android Studio, Android SDK/NDK, Java 17+, Rust stable, dan Android Rust target. Inisialisasi sekali dengan `pnpm android:init -- --ci`, lalu buat APK dengan `pnpm android:build:apk` atau AAB dengan `pnpm android:build:aab`.
+- **Windows:** Run `pnpm desktop:build:windows` on Windows with stable Rust, Node.js/pnpm, Visual Studio C++ Build Tools, and WebView2. Tauri creates MSI and NSIS installers.
+- **Android:** Install Android Studio, Android SDK/NDK, Java 17+, stable Rust, and the Android Rust target. Initialize once with `pnpm android:init -- --ci`, then create an APK with `pnpm android:build:apk` or an AAB with `pnpm android:build:aab`.
 
-Build Windows dan Android belum tercatat sebagai rilis publik dan perlu divalidasi pada perangkat target.
+Windows and Android builds have not yet been published and need validation on their target devices.
 
-## Batasan saat ini
+## Current limitations
 
-- Sinkronisasi lintas perangkat tersedia setelah Firebase Spark disiapkan dan kamu masuk dengan akun Google yang sama pada setiap perangkat.
-- Pengingat desktop berjalan selama aplikasi terbuka. Pengingat tidak berjalan setelah aplikasi ditutup atau komputer mati.
-- Sistem operasi mobile dapat menangguhkan aplikasi di latar belakang; pengingat Android native belum tersedia.
-- Timer aktif dipulihkan sampai heartbeat terakhir yang tersimpan jika aplikasi berhenti mendadak.
-- Weekly Review terstruktur dan pelacakan skill/competency dengan bukti belum tersedia.
+- Cross-device sync is available after Firebase Spark is configured and you sign in with the same Google account on each device.
+- Desktop reminders run while the app is open. They do not run after the app is closed or the computer is shut down.
+- Mobile operating systems may suspend apps in the background; native Android reminders are not yet available.
+- An active timer is restored to its last saved heartbeat if the app stops unexpectedly.
+- Structured Weekly Review and evidence-based skill or competency tracking are not yet available.
 
-## Versi dan masukan
+## Version and feedback
 
-Setiap rilis publik menggunakan tag Git dan GitHub Release berisi paket instalasi serta checksum. Sebelum membuat tag, samakan nomor versi di `package.json`, `src-tauri/tauri.conf.json`, dan `src-tauri/Cargo.toml`, lalu perbarui `CHANGELOG.md`.
+Each public release uses a Git tag and GitHub Release containing installation packages and a checksum. Before creating a tag, set the same version in `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`, then update `CHANGELOG.md`.
 
-Laporkan bug atau saran melalui **Issues**. Sertakan versi Softly Forward dan langkah untuk mengulang bug; jangan lampirkan file backup pribadi.
+Report bugs or suggestions through **Issues**. Include the Softly Forward version and steps to reproduce the bug; do not attach personal backup files.
