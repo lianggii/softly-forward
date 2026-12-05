@@ -7,11 +7,11 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'prompt',
-      includeAssets: ['flow.svg'],
+      registerType: 'autoUpdate',
+      includeAssets: ['softly-forward.svg'],
       manifest: {
-        name: 'Flow',
-        short_name: 'Flow',
+        name: 'Softly Forward',
+        short_name: 'Softly Forward',
         description: 'A local-first personal productivity app.',
         theme_color: '#f6f5f0',
         background_color: '#f6f5f0',
@@ -19,7 +19,7 @@ export default defineConfig({
         start_url: '/',
         icons: [
           {
-            src: '/flow.svg',
+            src: '/softly-forward.svg',
             sizes: 'any',
             type: 'image/svg+xml',
             purpose: 'any maskable',
@@ -27,7 +27,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,ico,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,ico,png,woff2,wav,ogg}'],
         cleanupOutdatedCaches: true,
       },
     }),

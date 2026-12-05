@@ -1,4 +1,5 @@
-import { ZodError, type ZodType } from 'zod';
+import { z, ZodError, type ZodType } from 'zod';
+import type { IDBPTransaction } from 'idb';
 import {
   dayReviewSchema,
   calendarEventSchema,
@@ -6,20 +7,27 @@ import {
   habitLogSchema,
   habitSchema,
   lifeAreaSchema,
+  milestoneSchema,
   projectSchema,
+  routineBlockSchema,
   scheduleRuleSchema,
   taskSchema,
+  taskRevisionSchema,
   taskOccurrenceSchema,
   timeEntrySchema,
+  notebookSchema,
+  noteSchema,
   type EntityByStore,
   type DayReview,
   type ActiveTimer,
+  type Task,
   type HabitLog,
   type HabitLogStatus,
   type ScheduleRule,
   type StoreName,
 } from './domain';
-import { openDatabase, type FlowDatabase } from './database';
+import { notifyLocalDatabaseChanged, openDatabase, type SoftlyForwardDatabase, type SoftlyForwardDB } from './database';
+import { findCompatibleRoutineBlock } from './schedule';
 
 type Entity = { id: string; createdAt: string; updatedAt: string };
 export type NewEntity<T extends Entity> = Omit<T, keyof Entity>;
@@ -53,6 +61,13 @@ export class DuplicateScheduleRuleError extends Error {
   }
 }
 
+export class RoutineBlockOverlapError extends Error {
+  constructor(blockName: string) {
+    super(`Routine block "${blockName}" overlaps another enabled block on one or more weekdays.`);
+    this.name = 'RoutineBlockOverlapError';
+  }
+}
+
 export class DayReviewConflictError extends Error {
   constructor(message: string) {
     super(message);
@@ -81,11 +96,20 @@ export class InvalidTimerRangeError extends Error {
   }
 }
 
-async function runDatabaseOperation<T>(operation: string, action: (database: FlowDatabase) => Promise<T>): Promise<T> {
+export class TaskLifeAreaMismatchError extends Error {
+  constructor() {
+    super('A task and its goal must belong to the same Life Area.');
+    this.name = 'TaskLifeAreaMismatchError';
+  }
+}
+
+async function runDatabaseOperation<T>(operation: string, action: (database: SoftlyForwardDatabase) => Promise<T>): Promise<T> {
   try {
-    return await action(await openDatabase());
+    const result = await action(await openDatabase());
+    if (!/^(?:read|list)\b/i.test(operation)) notifyLocalDatabaseChanged();
+    return result;
   } catch (cause) {
-    if (cause instanceof PersistenceError || cause instanceof MissingRecordError || cause instanceof ReferencedRecordError || cause instanceof DuplicateScheduleRuleError || cause instanceof DayReviewConflictError || cause instanceof ActiveTimerAlreadyRunningError || cause instanceof ActiveTimerNotRunningError || cause instanceof InvalidTimerRangeError || cause instanceof ZodError) {
+    if (cause instanceof PersistenceError || cause instanceof MissingRecordError || cause instanceof ReferencedRecordError || cause instanceof DuplicateScheduleRuleError || cause instanceof RoutineBlockOverlapError || cause instanceof DayReviewConflictError || cause instanceof ActiveTimerAlreadyRunningError || cause instanceof ActiveTimerNotRunningError || cause instanceof InvalidTimerRangeError || cause instanceof TaskLifeAreaMismatchError || cause instanceof ZodError) {
       throw cause;
     }
     throw new PersistenceError(operation, cause);
@@ -169,50 +193,20 @@ function createRepository<S extends StoreName>(store: S, schema: ZodType<EntityB
   };
 }
 
-function deleteWhenUnreferenced(
-  entity: string,
-  id: string,
-  parentStore: 'habits' | 'projects' | 'tasks',
-  childStore: 'habitLogs' | 'tasks' | 'timeEntries' | 'taskOccurrences',
-): Promise<boolean> {
-  return runDatabaseOperation(`delete ${entity}`, async (database) => {
-    const transaction = database.transaction([parentStore, childStore], 'readwrite');
-    const parent = await transaction.objectStore(parentStore).get(id);
-    if (!parent) {
-      await transaction.done;
-      return false;
-    }
-
-    const references = childStore === 'habitLogs'
-      ? await transaction.objectStore('habitLogs').index('by-habitId').count(id)
-      : childStore === 'tasks'
-        ? await transaction.objectStore('tasks').index('by-projectId').count(id)
-        : childStore === 'timeEntries'
-          ? await transaction.objectStore('timeEntries').index('by-taskId').count(id)
-          : await transaction.objectStore('taskOccurrences').index('by-taskId').count(id);
-    if (references > 0) {
-      transaction.abort();
-      await transaction.done.catch(() => undefined);
-      const referenceName = childStore === 'habitLogs' ? 'habit logs' : childStore;
-      throw new ReferencedRecordError(entity, id, referenceName);
-    }
-
-    await transaction.objectStore(parentStore).delete(id);
-    await transaction.done;
-    return true;
-  });
-}
-
 const rawScheduleRulesRepository = createRepository('scheduleRules', scheduleRuleSchema);
 const rawHabitsRepository = createRepository('habits', habitSchema);
 const rawHabitLogsRepository = createRepository('habitLogs', habitLogSchema);
 const rawLifeAreasRepository = createRepository('lifeAreas', lifeAreaSchema);
+const rawRoutineBlocksRepository = createRepository('routineBlocks', routineBlockSchema);
 const rawProjectsRepository = createRepository('projects', projectSchema);
+const rawMilestonesRepository = createRepository('milestones', milestoneSchema);
 const rawTasksRepository = createRepository('tasks', taskSchema);
 const rawTaskOccurrencesRepository = createRepository('taskOccurrences', taskOccurrenceSchema);
 const rawTimeEntriesRepository = createRepository('timeEntries', timeEntrySchema);
 const rawDayReviewsRepository = createRepository('dayReviews', dayReviewSchema);
 const rawCalendarEventsRepository = createRepository('calendarEvents', calendarEventSchema);
+const rawNotebooksRepository = createRepository('notebooks', notebookSchema);
+const rawNotesRepository = createRepository('notes', noteSchema);
 
 type NewScheduleRule = Omit<NewEntity<ScheduleRule>, 'habitId'> & { habitId: string };
 type ScheduleRuleChanges = Partial<Omit<ScheduleRule, 'id' | 'createdAt' | 'updatedAt'>>;
@@ -226,12 +220,17 @@ export const scheduleRulesRepository: Omit<Repository<ScheduleRule>, 'create' | 
     const entity = scheduleRuleSchema.parse(makeEntity(input));
     if (!entity.habitId) throw new Error('A new schedule rule must be linked to a habit.');
     return runDatabaseOperation('create schedule rule', async (database) => {
-      const transaction = database.transaction(['habits', 'scheduleRules'], 'readwrite');
+      const transaction = database.transaction(['habits', 'scheduleRules', 'routineBlocks'], 'readwrite');
       const habit = await transaction.objectStore('habits').get(entity.habitId!);
       if (!habit) {
         transaction.abort();
         await transaction.done.catch(() => undefined);
         throw new MissingRecordError('Habit', entity.habitId!);
+      }
+      if (entity.blockId && !await transaction.objectStore('routineBlocks').get(entity.blockId)) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new MissingRecordError('Routine block', entity.blockId);
       }
       const existing = await transaction.objectStore('scheduleRules').index('by-habitId').get(entity.habitId!);
       if (existing) {
@@ -246,7 +245,7 @@ export const scheduleRulesRepository: Omit<Repository<ScheduleRule>, 'create' | 
   },
   async update(id, changes) {
     return runDatabaseOperation('update schedule rule', async (database) => {
-      const transaction = database.transaction(['habits', 'scheduleRules'], 'readwrite');
+      const transaction = database.transaction(['habits', 'scheduleRules', 'routineBlocks'], 'readwrite');
       const rules = transaction.objectStore('scheduleRules');
       const current = await rules.get(id);
       if (!current) {
@@ -275,12 +274,159 @@ export const scheduleRulesRepository: Omit<Repository<ScheduleRule>, 'create' | 
           throw new DuplicateScheduleRuleError(updated.habitId);
         }
       }
+      if (updated.blockId && !await transaction.objectStore('routineBlocks').get(updated.blockId)) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new MissingRecordError('Routine block', updated.blockId);
+      }
       await rules.put(updated);
       await transaction.done;
       return updated;
     });
   },
 };
+
+function timeAsMinutes(value: string): number {
+  return Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
+}
+
+function blocksOverlap(left: EntityByStore['routineBlocks'], right: EntityByStore['routineBlocks']): boolean {
+  return left.enabled && right.enabled && left.weekdays.some((day) => right.weekdays.includes(day))
+    && timeAsMinutes(left.startTime) < timeAsMinutes(right.endTime)
+    && timeAsMinutes(right.startTime) < timeAsMinutes(left.endTime);
+}
+
+export const routineBlocksRepository: Repository<EntityByStore['routineBlocks']> = {
+  ...rawRoutineBlocksRepository,
+  async create(input) {
+    const entity = routineBlockSchema.parse(makeEntity(input));
+    return runDatabaseOperation('create routine block', async (database) => {
+      const transaction = database.transaction(['routineBlocks'], 'readwrite');
+      const existing = await transaction.objectStore('routineBlocks').getAll();
+      if (existing.some((block) => blocksOverlap(entity, block) && Boolean(entity.override) === Boolean(block.override))) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new RoutineBlockOverlapError(entity.name);
+      }
+      await transaction.objectStore('routineBlocks').add(entity);
+      await transaction.done;
+      return entity;
+    });
+  },
+  async update(id, changes) {
+    return runDatabaseOperation('update routine block', async (database) => {
+      const transaction = database.transaction(['routineBlocks', 'scheduleRules'], 'readwrite');
+      const store = transaction.objectStore('routineBlocks');
+      const current = await store.get(id);
+      if (!current) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new MissingRecordError('routineBlocks', id);
+      }
+      const updated = routineBlockSchema.parse({ ...current, ...changes, id, createdAt: current.createdAt, updatedAt: new Date().toISOString() });
+      const existing = await store.getAll();
+      if (existing.some((block) => block.id !== id && blocksOverlap(updated, block) && Boolean(updated.override) === Boolean(block.override))) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new RoutineBlockOverlapError(updated.name);
+      }
+      await store.put(updated);
+      await transaction.done;
+      return updated;
+    });
+  },
+  async delete(id) {
+    return runDatabaseOperation('delete routine block', async (database) => {
+      const transaction = database.transaction(['routineBlocks', 'scheduleRules'], 'readwrite');
+      const block = await transaction.objectStore('routineBlocks').get(id);
+      if (!block) { await transaction.done; return false; }
+      const rules = await transaction.objectStore('scheduleRules').getAll();
+      if (rules.some((rule) => rule.blockId === id)) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new ReferencedRecordError('routine block', id, 'schedule rules');
+      }
+      await transaction.objectStore('routineBlocks').delete(id);
+      await transaction.done;
+      return true;
+    });
+  },
+};
+
+/** Assigns eligible fixed-time routines to matching blocks atomically. Existing logs and completed history are untouched. */
+export async function assignCompatibleRoutineRulesToBlocks(): Promise<number> {
+  return runDatabaseOperation('assign routines to time blocks', async (database) => {
+    const transaction = database.transaction(['scheduleRules', 'routineBlocks'], 'readwrite');
+    const rulesStore = transaction.objectStore('scheduleRules');
+    const [rules, blocks] = await Promise.all([
+      rulesStore.getAll(),
+      transaction.objectStore('routineBlocks').getAll(),
+    ]);
+    let assigned = 0;
+    for (const rule of rules) {
+      if (rule.blockId) continue;
+      const block = findCompatibleRoutineBlock(rule, blocks);
+      if (!block) continue;
+      const updated = scheduleRuleSchema.parse({ ...rule, blockId: block.id, updatedAt: new Date().toISOString() });
+      await rulesStore.put(updated);
+      assigned += 1;
+    }
+    await transaction.done;
+    return assigned;
+  });
+}
+
+export type FreshWorkspaceSetup = {
+  lifeAreas: string[];
+  todayTask?: { title: string; localDate: string };
+  independentHabits: string[];
+  routineBlocks: Array<Pick<NewEntity<EntityByStore['routineBlocks']>, 'name' | 'startTime' | 'endTime'>>;
+};
+
+/** Creates first-run setup data as one transaction; existing workspaces are never overwritten. */
+export async function initializeFreshWorkspace(input: FreshWorkspaceSetup): Promise<void> {
+  const areas = input.lifeAreas.map((name) => lifeAreaSchema.parse(makeEntity({ name })));
+  const habits = input.independentHabits.map((name) => habitSchema.parse(makeEntity({ name, kind: 'habit', trackingMode: 'both' })));
+  const task = input.todayTask?.title.trim()
+    ? taskSchema.parse(makeEntity({
+      title: input.todayTask.title,
+      status: 'todo',
+      schedule: { kind: 'once', date: input.todayTask.localDate },
+    }))
+    : undefined;
+  const blocks = input.routineBlocks.map((block, position) => routineBlockSchema.parse(makeEntity({
+    ...block,
+    weekdays: [0, 1, 2, 3, 4, 5, 6],
+    position,
+    enabled: true,
+  })));
+
+  for (let left = 0; left < blocks.length; left += 1) {
+    for (let right = left + 1; right < blocks.length; right += 1) {
+      if (blocksOverlap(blocks[left]!, blocks[right]!)) {
+        throw new Error(`The ${blocks[left]!.name} and ${blocks[right]!.name} blocks overlap. Adjust their times before saving.`);
+      }
+    }
+  }
+
+  await runDatabaseOperation('set up Softly Forward', async (database) => {
+    const stores = ['lifeAreas', 'habits', 'tasks', 'routineBlocks'] as const;
+    const transaction = database.transaction(stores, 'readwrite');
+    const existingCounts = await Promise.all(stores.map((store) => transaction.objectStore(store).count()));
+    if (existingCounts.some((count) => count > 0)) {
+      transaction.abort();
+      await transaction.done.catch(() => undefined);
+      throw new Error('This workspace already has data. First-run setup was not written.');
+    }
+
+    for (const area of areas) await transaction.objectStore('lifeAreas').add(area);
+    for (const habit of habits) await transaction.objectStore('habits').add(habit);
+    for (const block of blocks) await transaction.objectStore('routineBlocks').add(block);
+    if (task) await transaction.objectStore('tasks').add(task);
+    await transaction.done;
+  });
+}
+
 async function deleteHabitWhenUnreferenced(id: string): Promise<boolean> {
   return runDatabaseOperation('delete habit', async (database) => {
     const transaction = database.transaction(['habits', 'habitLogs', 'scheduleRules', 'dayReviews'], 'readwrite');
@@ -316,20 +462,21 @@ export const lifeAreasRepository: Repository<EntityByStore['lifeAreas']> = {
   ...rawLifeAreasRepository,
   async delete(id) {
     return runDatabaseOperation('delete life area', async (database) => {
-      const transaction = database.transaction(['lifeAreas', 'habits', 'projects'], 'readwrite');
+      const transaction = database.transaction(['lifeAreas', 'habits', 'projects', 'tasks'], 'readwrite');
       const area = await transaction.objectStore('lifeAreas').get(id);
       if (!area) {
         await transaction.done;
         return false;
       }
-      const [habits, projects] = await Promise.all([
+      const [habits, projects, tasks] = await Promise.all([
         transaction.objectStore('habits').getAll(),
         transaction.objectStore('projects').getAll(),
+        transaction.objectStore('tasks').index('by-lifeAreaId').getAll(id),
       ]);
-      if (habits.some((habit) => habit.kind === 'routine' && habit.lifeAreaId === id) || projects.some((project) => project.lifeAreaId === id)) {
+      if (habits.some((habit) => habit.kind === 'routine' && habit.lifeAreaId === id) || projects.some((project) => project.lifeAreaId === id) || tasks.length > 0) {
         transaction.abort();
         await transaction.done.catch(() => undefined);
-        throw new ReferencedRecordError('life area', id, 'routines or projects');
+        throw new ReferencedRecordError('life area', id, 'routines, goals, or tasks');
       }
       await transaction.objectStore('lifeAreas').delete(id);
       await transaction.done;
@@ -340,35 +487,159 @@ export const lifeAreasRepository: Repository<EntityByStore['lifeAreas']> = {
 
 export const projectsRepository: Repository<EntityByStore['projects']> = {
   ...rawProjectsRepository,
-  delete: (id) => deleteWhenUnreferenced('project', id, 'projects', 'tasks'),
+  async delete(id) {
+    return runDatabaseOperation('delete project', async (database) => {
+      const transaction = database.transaction(['projects', 'tasks', 'milestones'], 'readwrite');
+      const project = await transaction.objectStore('projects').get(id);
+      if (!project) { await transaction.done; return false; }
+      const [taskCount, milestoneCount] = await Promise.all([
+        transaction.objectStore('tasks').index('by-projectId').count(id),
+        transaction.objectStore('milestones').index('by-projectId').count(id),
+      ]);
+      if (taskCount || milestoneCount) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new ReferencedRecordError('project', id, taskCount ? 'tasks' : 'milestones');
+      }
+      await transaction.objectStore('projects').delete(id);
+      await transaction.done;
+      return true;
+    });
+  },
 };
 
-export const tasksRepository: Repository<EntityByStore['tasks']> = {
-  ...rawTasksRepository,
+export const milestonesRepository: Repository<EntityByStore['milestones']> = {
+  ...rawMilestonesRepository,
   async create(input) {
-    const entity = taskSchema.parse(makeEntity(input));
-    return runDatabaseOperation('create task', async (database) => {
-      const transaction = database.transaction(['projects', 'tasks'], 'readwrite');
-      const project = await transaction.objectStore('projects').get(entity.projectId);
-      if (!project) {
+    const entity = milestoneSchema.parse(makeEntity(input));
+    return runDatabaseOperation('create milestone', async (database) => {
+      const transaction = database.transaction(['projects', 'milestones'], 'readwrite');
+      if (!await transaction.objectStore('projects').get(entity.projectId)) {
         transaction.abort();
         await transaction.done.catch(() => undefined);
         throw new MissingRecordError('Project', entity.projectId);
       }
-      await transaction.objectStore('tasks').add(entity);
+      await transaction.objectStore('milestones').add(entity);
       await transaction.done;
       return entity;
     });
   },
   async update(id, changes) {
+    return runDatabaseOperation('update milestone', async (database) => {
+      const transaction = database.transaction(['milestones', 'tasks'], 'readwrite');
+      const store = transaction.objectStore('milestones');
+      const current = await store.get(id);
+      if (!current) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new MissingRecordError('milestones', id);
+      }
+      const updated = milestoneSchema.parse({ ...current, ...changes, id, projectId: current.projectId, createdAt: current.createdAt, updatedAt: new Date().toISOString() });
+      await store.put(updated);
+      await transaction.done;
+      return updated;
+    });
+  },
+  async delete(id) {
+    return runDatabaseOperation('delete milestone', async (database) => {
+      const transaction = database.transaction(['milestones', 'tasks'], 'readwrite');
+      const milestone = await transaction.objectStore('milestones').get(id);
+      if (!milestone) { await transaction.done; return false; }
+      const taskCount = await transaction.objectStore('tasks').index('by-milestoneId').count(id);
+      if (taskCount) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new ReferencedRecordError('milestone', id, 'tasks');
+      }
+      await transaction.objectStore('milestones').delete(id);
+      await transaction.done;
+      return true;
+    });
+  },
+};
+
+type TaskChanges = Partial<Omit<Task, 'id' | 'createdAt' | 'updatedAt'>>;
+type TaskRepository = Omit<Repository<Task>, 'update' | 'delete'> & {
+  update(id: string, changes: TaskChanges): Promise<Task>;
+  delete(id: string): Promise<boolean>;
+  archive(id: string): Promise<Task>;
+  restore(id: string): Promise<Task>;
+  restoreRevision(taskId: string, revisionId: string): Promise<Task>;
+};
+
+async function appendTaskRevision(
+  transaction: IDBPTransaction<SoftlyForwardDB, StoreName[], 'readwrite'>,
+  task: Task,
+  operation: EntityByStore['taskRevisions']['operation'],
+): Promise<void> {
+  const revision = taskRevisionSchema.parse(makeEntity({ taskId: task.id, operation, snapshot: task }));
+  const revisions = transaction.objectStore('taskRevisions');
+  await revisions.add(revision);
+  const existing = await revisions.index('by-taskId').getAll(task.id);
+  existing.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+  for (const old of existing.slice(0, Math.max(0, existing.length - 30))) await revisions.delete(old.id);
+}
+
+export const tasksRepository: TaskRepository = {
+  ...rawTasksRepository,
+  async create(input) {
+    const entity = taskSchema.parse(makeEntity(input));
+    return runDatabaseOperation('create task', async (database) => {
+      const transaction = database.transaction(['projects', 'lifeAreas', 'milestones', 'tasks'], 'readwrite');
+      const [project, area] = await Promise.all([
+        entity.projectId ? transaction.objectStore('projects').get(entity.projectId) : undefined,
+        entity.lifeAreaId ? transaction.objectStore('lifeAreas').get(entity.lifeAreaId) : undefined,
+      ]);
+      if (entity.projectId && !project) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new MissingRecordError('Project', entity.projectId);
+      }
+      if (entity.lifeAreaId && !area) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new MissingRecordError('Life Area', entity.lifeAreaId);
+      }
+      if (project?.lifeAreaId && entity.lifeAreaId && project.lifeAreaId !== entity.lifeAreaId) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new TaskLifeAreaMismatchError();
+      }
+      const linkedEntity = project?.lifeAreaId && !entity.lifeAreaId
+        ? taskSchema.parse({ ...entity, lifeAreaId: project.lifeAreaId })
+        : entity;
+      if (entity.milestoneId) {
+        const milestone = await transaction.objectStore('milestones').get(entity.milestoneId);
+        if (!milestone || milestone.projectId !== entity.projectId) {
+          transaction.abort();
+          await transaction.done.catch(() => undefined);
+          throw new MissingRecordError('Milestone', entity.milestoneId);
+        }
+      }
+      await transaction.objectStore('tasks').add(linkedEntity);
+      await transaction.done;
+      return linkedEntity;
+    });
+  },
+  async update(id, changes) {
     return runDatabaseOperation('update task', async (database) => {
-      const transaction = database.transaction(['tasks', 'taskOccurrences'], 'readwrite');
+      const transaction = database.transaction(['tasks', 'taskOccurrences', 'taskRevisions', 'projects', 'lifeAreas', 'milestones', 'activeTimers'], 'readwrite');
       const tasks = transaction.objectStore('tasks');
       const current = await tasks.get(id);
       if (!current) {
         transaction.abort();
         await transaction.done.catch(() => undefined);
         throw new MissingRecordError('tasks', id);
+      }
+      if (current.deletedAt && !Object.hasOwn(changes, 'deletedAt')) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new Error('Restore this task before editing it.');
+      }
+      if (changes.archivedAt && (await transaction.objectStore('activeTimers').get('active'))?.taskId === id) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new ReferencedRecordError('task', id, 'an active timer');
       }
       const updated = taskSchema.parse({
         ...current,
@@ -377,8 +648,45 @@ export const tasksRepository: Repository<EntityByStore['tasks']> = {
         createdAt: current.createdAt,
         updatedAt: new Date().toISOString(),
       });
+      if (updated.projectId && !await transaction.objectStore('projects').get(updated.projectId)) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new MissingRecordError('Project', updated.projectId);
+      }
+      if (updated.lifeAreaId && !await transaction.objectStore('lifeAreas').get(updated.lifeAreaId)) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new MissingRecordError('Life Area', updated.lifeAreaId);
+      }
+      const updatedProject = updated.projectId ? await transaction.objectStore('projects').get(updated.projectId) : undefined;
+      if (updatedProject?.lifeAreaId && updated.lifeAreaId && updatedProject.lifeAreaId !== updated.lifeAreaId) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new TaskLifeAreaMismatchError();
+      }
+      if (updatedProject?.lifeAreaId && !updated.lifeAreaId) {
+        updated.lifeAreaId = updatedProject.lifeAreaId;
+      }
+      if (updated.milestoneId) {
+        const milestone = await transaction.objectStore('milestones').get(updated.milestoneId);
+        if (!milestone || milestone.projectId !== updated.projectId) {
+          transaction.abort();
+          await transaction.done.catch(() => undefined);
+          throw new MissingRecordError('Milestone', updated.milestoneId);
+        }
+      }
+      const originalContent = { ...current, updatedAt: '' };
+      const updatedContent = { ...updated, updatedAt: '' };
+      if (JSON.stringify(originalContent) !== JSON.stringify(updatedContent)) {
+        const operation = changes.deletedAt ? 'delete'
+          : changes.archivedAt ? 'archive'
+            : current.deletedAt && !updated.deletedAt || current.archivedAt && !updated.archivedAt ? 'restore' : 'edit';
+        await appendTaskRevision(transaction, current, operation);
+      }
       await tasks.put(updated);
-      if (updated.status === 'done') {
+      // Completing a task creates a dated occurrence; metadata-only edits to an
+      // already-completed task must not manufacture a new completion for today.
+      if (updated.status === 'done' && current.status !== 'done') {
         const now = new Date().toISOString();
         const localDate = localDateNow();
         const occurrenceStore = transaction.objectStore('taskOccurrences');
@@ -397,27 +705,78 @@ export const tasksRepository: Repository<EntityByStore['tasks']> = {
       return updated;
     });
   },
-  delete: (id) => runDatabaseOperation('delete task', async (database) => {
-    const transaction = database.transaction(['tasks', 'timeEntries', 'taskOccurrences', 'activeTimers'], 'readwrite');
-    const task = await transaction.objectStore('tasks').get(id);
-    if (!task) {
+  async archive(id) { return tasksRepository.update(id, { archivedAt: new Date().toISOString() }); },
+  async restore(id) { return tasksRepository.update(id, { archivedAt: undefined, deletedAt: undefined }); },
+  async restoreRevision(taskId, revisionId) {
+    return runDatabaseOperation('restore task version', async (database) => {
+      const transaction = database.transaction(['tasks', 'taskRevisions', 'projects', 'lifeAreas', 'milestones'], 'readwrite');
+      const tasks = transaction.objectStore('tasks');
+      const current = await tasks.get(taskId);
+      const revision = await transaction.objectStore('taskRevisions').get(revisionId);
+      if (!current || !revision || revision.taskId !== taskId) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new MissingRecordError('Task version', revisionId);
+      }
+      const snapshot = taskSchema.parse(revision.snapshot);
+      if (snapshot.projectId && !await transaction.objectStore('projects').get(snapshot.projectId)) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new MissingRecordError('Project', snapshot.projectId);
+      }
+      if (snapshot.lifeAreaId && !await transaction.objectStore('lifeAreas').get(snapshot.lifeAreaId)) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new MissingRecordError('Life Area', snapshot.lifeAreaId);
+      }
+      if (snapshot.milestoneId) {
+        const milestone = await transaction.objectStore('milestones').get(snapshot.milestoneId);
+        if (!milestone || milestone.projectId !== snapshot.projectId) {
+          transaction.abort();
+          await transaction.done.catch(() => undefined);
+          throw new MissingRecordError('Milestone', snapshot.milestoneId);
+        }
+      }
+      await appendTaskRevision(transaction, current, 'restore');
+      const restored = taskSchema.parse({ ...snapshot, id: taskId, createdAt: current.createdAt, updatedAt: new Date().toISOString() });
+      await tasks.put(restored);
       await transaction.done;
-      return false;
-    }
-    const [timeCount, occurrenceCount] = await Promise.all([
-      transaction.objectStore('timeEntries').index('by-taskId').count(id),
-      transaction.objectStore('taskOccurrences').index('by-taskId').count(id),
-    ]);
-    const activeTimer = await transaction.objectStore('activeTimers').get('active');
-    if (timeCount || occurrenceCount || activeTimer?.taskId === id) {
-      transaction.abort();
-      await transaction.done.catch(() => undefined);
-      throw new ReferencedRecordError('task', id, 'time entries, an active timer, or scheduled history');
-    }
-    await transaction.objectStore('tasks').delete(id);
-    await transaction.done;
-    return true;
-  }),
+      return restored;
+    });
+  },
+  async delete(id) {
+    return runDatabaseOperation('move task to trash', async (database) => {
+      const transaction = database.transaction(['tasks', 'activeTimers', 'taskRevisions'], 'readwrite');
+      const tasks = transaction.objectStore('tasks');
+      const task = await tasks.get(id);
+      if (!task) { await transaction.done; return false; }
+      if ((await transaction.objectStore('activeTimers').get('active'))?.taskId === id) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new ReferencedRecordError('task', id, 'an active timer');
+      }
+      if (task.deletedAt) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        return false;
+      }
+      await appendTaskRevision(transaction, task, 'delete');
+      await tasks.put({ ...task, deletedAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+      await transaction.done;
+      return true;
+    });
+  },
+};
+
+export const taskRevisionsRepository = {
+  async listForTask(taskId: string) {
+    return runDatabaseOperation('list task versions', async (database) => {
+      const transaction = database.transaction('taskRevisions', 'readonly');
+      const revisions = await transaction.store.index('by-taskId').getAll(taskId);
+      await transaction.done;
+      return revisions.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    });
+  },
 };
 
 function localDateNow(value = new Date()): string {
@@ -613,7 +972,8 @@ export const activeTimersRepository = {
 
 export const dayReviewsRepository: Omit<Repository<DayReview>, 'create'> & {
   create(input: Omit<NewEntity<DayReview>, 'lateActivities' | 'completedHabitIds' | 'completedTaskIds'> & Partial<Pick<DayReview, 'lateActivities' | 'completedHabitIds' | 'completedTaskIds'>>): Promise<DayReview>;
-  finishDay(input: Pick<DayReview, 'localDate' | 'reflection' | 'missedActivities'> & Partial<Pick<DayReview, 'lateActivities' | 'completedHabitIds' | 'completedTaskIds' | 'mood' | 'finishReason'>>): Promise<DayReview>;
+  saveReflection(input: { localDate: DayReview['localDate']; reflection: DayReview['reflection']; mood?: DayReview['mood'] | null; energy?: DayReview['energy'] | null; stress?: DayReview['stress'] | null; happyMemory?: DayReview['happyMemory']; finishReason?: DayReview['finishReason'] }): Promise<DayReview>;
+  finishDay(input: Pick<DayReview, 'localDate' | 'reflection' | 'missedActivities'> & Partial<Pick<DayReview, 'lateActivities' | 'completedHabitIds' | 'completedTaskIds' | 'mood' | 'energy' | 'stress' | 'happyMemory' | 'finishReason'>>): Promise<DayReview>;
 } = {
   ...rawDayReviewsRepository,
   async create(input) {
@@ -621,6 +981,47 @@ export const dayReviewsRepository: Omit<Repository<DayReview>, 'create'> & {
     return runDatabaseOperation('create day review', async (database) => {
       await database.add('dayReviews', entity);
       return entity;
+    });
+  },
+  async saveReflection(input) {
+    const validInput = z.object({
+      localDate: dayReviewSchema.shape.localDate,
+      reflection: dayReviewSchema.shape.reflection,
+      mood: dayReviewSchema.shape.mood.nullable().optional(),
+      energy: dayReviewSchema.shape.energy.nullable().optional(),
+      stress: dayReviewSchema.shape.stress.nullable().optional(),
+      happyMemory: dayReviewSchema.shape.happyMemory,
+      finishReason: dayReviewSchema.shape.finishReason,
+    }).parse(input);
+    return runDatabaseOperation('save day reflection', async (database) => {
+      const transaction = database.transaction('dayReviews', 'readwrite');
+      const reviews = transaction.objectStore('dayReviews');
+      const existing = await reviews.index('by-localDate').get(validInput.localDate);
+      const now = new Date().toISOString();
+      const nextRecord: Record<string, unknown> = {
+        ...existing,
+        localDate: validInput.localDate,
+        reflection: validInput.reflection,
+        ...(validInput.mood === null ? {} : validInput.mood ? { mood: validInput.mood } : existing?.mood ? { mood: existing.mood } : {}),
+        ...(validInput.energy === null ? {} : validInput.energy !== undefined ? { energy: validInput.energy } : existing?.energy !== undefined ? { energy: existing.energy } : {}),
+        ...(validInput.stress === null ? {} : validInput.stress !== undefined ? { stress: validInput.stress } : existing?.stress !== undefined ? { stress: existing.stress } : {}),
+        ...(validInput.happyMemory !== undefined ? { happyMemory: validInput.happyMemory } : existing?.happyMemory !== undefined ? { happyMemory: existing.happyMemory } : {}),
+        ...(validInput.finishReason ? { finishReason: validInput.finishReason } : existing?.finishReason ? { finishReason: existing.finishReason } : {}),
+        missedActivities: existing?.missedActivities ?? [],
+        lateActivities: existing?.lateActivities ?? [],
+        completedHabitIds: existing?.completedHabitIds ?? [],
+        completedTaskIds: existing?.completedTaskIds ?? [],
+        id: existing?.id ?? globalThis.crypto.randomUUID(),
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      };
+      if (validInput.mood === null) delete nextRecord.mood;
+      if (validInput.energy === null) delete nextRecord.energy;
+      if (validInput.stress === null) delete nextRecord.stress;
+      const next = dayReviewSchema.parse(nextRecord);
+      await reviews.put(next);
+      await transaction.done;
+      return next;
     });
   },
   async finishDay(input) {
@@ -632,6 +1033,9 @@ export const dayReviewsRepository: Omit<Repository<DayReview>, 'create'> & {
       completedHabitIds: true,
       completedTaskIds: true,
       mood: true,
+      energy: true,
+      stress: true,
+      happyMemory: true,
       finishReason: true,
     }).parse(input);
     const linkedHabitIds = validReview.missedActivities.flatMap(({ habitId }) => habitId ? [habitId] : []);
@@ -787,6 +1191,10 @@ export const dayReviewsRepository: Omit<Repository<DayReview>, 'create'> & {
 
       const review = dayReviewSchema.parse({
         ...validReview,
+        ...(validReview.mood === undefined && existingReview?.mood !== undefined ? { mood: existingReview.mood } : {}),
+        ...(validReview.energy === undefined && existingReview?.energy !== undefined ? { energy: existingReview.energy } : {}),
+        ...(validReview.stress === undefined && existingReview?.stress !== undefined ? { stress: existingReview.stress } : {}),
+        ...(validReview.happyMemory === undefined && existingReview?.happyMemory !== undefined ? { happyMemory: existingReview.happyMemory } : {}),
         id: existingReview?.id ?? globalThis.crypto.randomUUID(),
         createdAt: existingReview?.createdAt ?? now,
         updatedAt: now,
@@ -800,10 +1208,60 @@ export const dayReviewsRepository: Omit<Repository<DayReview>, 'create'> & {
 
 export const calendarEventsRepository: Repository<EntityByStore['calendarEvents']> = rawCalendarEventsRepository;
 
+export const notebooksRepository: Repository<EntityByStore['notebooks']> = {
+  ...rawNotebooksRepository,
+  async delete(id) {
+    return runDatabaseOperation('delete notebook', async (database) => {
+      const transaction = database.transaction(['notebooks', 'notes'], 'readwrite');
+      const notebook = await transaction.objectStore('notebooks').get(id);
+      if (!notebook) { await transaction.done; return false; }
+      const noteCount = await transaction.objectStore('notes').index('by-notebookId').count(id);
+      if (noteCount) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new ReferencedRecordError('notebook', id, 'notes');
+      }
+      await transaction.objectStore('notebooks').delete(id);
+      await transaction.done;
+      return true;
+    });
+  },
+};
+
+export const notesRepository: Repository<EntityByStore['notes']> = {
+  ...rawNotesRepository,
+  async create(input) {
+    const entity = noteSchema.parse(makeEntity(input));
+    return runDatabaseOperation('create note', async (database) => {
+      const transaction = database.transaction(['notebooks', 'notes'], 'readwrite');
+      if (!await transaction.objectStore('notebooks').get(entity.notebookId)) {
+        transaction.abort();
+        await transaction.done.catch(() => undefined);
+        throw new MissingRecordError('Notebook', entity.notebookId);
+      }
+      await transaction.objectStore('notes').add(entity);
+      await transaction.done;
+      return entity;
+    });
+  },
+};
+
 export const habitLogsRepository: Repository<HabitLog> & {
   upsert(input: { habitId: string; localDate: string; status: HabitLogStatus; reason?: string; count?: number; durationMinutes?: number }): Promise<HabitLog>;
+  listForHabitsOnDate(habitIds: readonly string[], localDate: string): Promise<HabitLog[]>;
 } = {
   ...rawHabitLogsRepository,
+
+  async listForHabitsOnDate(habitIds, localDate) {
+    if (habitIds.length === 0) return [];
+    return runDatabaseOperation('list habit logs for date', async (database) => {
+      const transaction = database.transaction('habitLogs', 'readonly');
+      const index = transaction.objectStore('habitLogs').index('by-habit-date');
+      const logs = await Promise.all(habitIds.map((habitId) => index.get([habitId, localDate])));
+      await transaction.done;
+      return logs.filter((log): log is HabitLog => Boolean(log));
+    });
+  },
 
   async create(input) {
     const entity = habitLogSchema.parse(makeEntity(input));

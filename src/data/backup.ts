@@ -7,38 +7,49 @@ import {
   habitSchema,
   lifeAreaSchema,
   projectSchema,
+  milestoneSchema,
+  routineBlockSchema,
   scheduleRuleSchema,
   taskSchema,
+  taskRevisionSchema,
   taskOccurrenceSchema,
   timeEntrySchema,
+  noteSchema,
+  notebookSchema,
 } from './domain';
-import { DATABASE_VERSION, openDatabase, storeNames } from './database';
+import { DATABASE_VERSION, notifyLocalDatabaseChanged, openDatabase, storeNames } from './database';
 import { PersistenceError } from './repositories';
 
 export const BACKUP_FORMAT_VERSION = 1;
 
 const backupSchema = z.object({
-  format: z.literal('flow-backup'),
+  // Continue accepting backups created before the Softly Forward rebrand.
+  format: z.union([z.literal('softly-forward-backup'), z.literal('flow-backup')]),
   formatVersion: z.literal(BACKUP_FORMAT_VERSION),
   // Older backups lacked LifeAreas and scheduled-task history; restore those as empty stores.
-  databaseVersion: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6), z.literal(7), z.literal(8), z.literal(DATABASE_VERSION)]),
+  databaseVersion: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6), z.literal(7), z.literal(8), z.literal(9), z.literal(10), z.literal(11), z.literal(DATABASE_VERSION)]),
   exportedAt: z.string().datetime({ offset: true }),
   entities: z.object({
     lifeAreas: z.array(lifeAreaSchema).default([]),
     scheduleRules: z.array(scheduleRuleSchema),
+    routineBlocks: z.array(routineBlockSchema).default([]),
     habits: z.array(habitSchema),
     habitLogs: z.array(habitLogSchema),
     projects: z.array(projectSchema),
+    milestones: z.array(milestoneSchema).default([]),
     tasks: z.array(taskSchema),
+    taskRevisions: z.array(taskRevisionSchema).default([]),
     taskOccurrences: z.array(taskOccurrenceSchema).default([]),
     timeEntries: z.array(timeEntrySchema),
     activeTimers: z.array(activeTimerSchema).default([]),
     dayReviews: z.array(dayReviewSchema),
     calendarEvents: z.array(calendarEventSchema).default([]),
+    notebooks: z.array(notebookSchema).default([]),
+    notes: z.array(noteSchema).default([]),
   }).strict(),
 }).strict();
 
-export type FlowBackup = z.infer<typeof backupSchema>;
+export type SoftlyForwardBackup = z.infer<typeof backupSchema>;
 
 export class BackupValidationError extends Error {
   constructor(message: string, cause?: unknown) {
@@ -53,8 +64,8 @@ function assertUnique(values: readonly string[], label: string): void {
   }
 }
 
-export function validateBackup(input: unknown): FlowBackup {
-  let backup: FlowBackup;
+export function validateBackup(input: unknown): SoftlyForwardBackup {
+  let backup: SoftlyForwardBackup;
   try {
     // v4 called standalone habits "optional". Normalize that label while restoring older backups.
     let normalizedInput: unknown = input;
@@ -83,7 +94,7 @@ export function validateBackup(input: unknown): FlowBackup {
     }
     backup = backupSchema.parse(normalizedInput);
   } catch (cause) {
-    throw new BackupValidationError('Import does not match a supported Flow backup.', cause);
+    throw new BackupValidationError('Import does not match a supported Softly Forward backup.', cause);
   }
 
   for (const store of storeNames) assertUnique(backup.entities[store].map((item) => item.id), `${store} IDs`);
@@ -108,11 +119,16 @@ export function validateBackup(input: unknown): FlowBackup {
     }
   }
   assertUnique(backup.entities.calendarEvents.map(({ id }) => id), 'calendar event IDs');
+  assertUnique(backup.entities.milestones.map(({ id }) => id), 'milestone IDs');
+  assertUnique(backup.entities.taskRevisions.map(({ id }) => id), 'task revision IDs');
 
   const habitIds = new Set(backup.entities.habits.map(({ id }) => id));
   const projectIds = new Set(backup.entities.projects.map(({ id }) => id));
   const taskIds = new Set(backup.entities.tasks.map(({ id }) => id));
   const areaIds = new Set(backup.entities.lifeAreas.map(({ id }) => id));
+  const milestoneIds = new Set(backup.entities.milestones.map(({ id }) => id));
+  const blockIds = new Set(backup.entities.routineBlocks.map(({ id }) => id));
+  const notebookIds = new Set(backup.entities.notebooks.map(({ id }) => id));
 
   if (backup.entities.habitLogs.some(({ habitId }) => !habitIds.has(habitId))) {
     throw new BackupValidationError('Import contains a HabitLog whose habit is missing.');
@@ -138,8 +154,31 @@ export function validateBackup(input: unknown): FlowBackup {
   if (backup.entities.dayReviews.some((review) => review.completedTaskIds.some((id) => !taskIds.has(id)))) {
     throw new BackupValidationError('Import contains a completed task whose record is missing.');
   }
-  if (backup.entities.tasks.some(({ projectId }) => !projectIds.has(projectId))) {
+  if (backup.entities.tasks.some(({ projectId }) => projectId !== undefined && !projectIds.has(projectId))) {
     throw new BackupValidationError('Import contains a Task whose project is missing.');
+  }
+  if (backup.entities.tasks.some(({ lifeAreaId }) => lifeAreaId !== undefined && !areaIds.has(lifeAreaId))) {
+    throw new BackupValidationError('Import contains a task whose Life Area is missing.');
+  }
+  if (backup.entities.tasks.some(({ lifeAreaId, projectId }) => {
+    if (!lifeAreaId || !projectId) return false;
+    const projectAreaId = backup.entities.projects.find(({ id }) => id === projectId)?.lifeAreaId;
+    return projectAreaId !== undefined && projectAreaId !== lifeAreaId;
+  })) {
+    throw new BackupValidationError('Import contains a task linked to a different Life Area than its goal.');
+  }
+  if (backup.entities.milestones.some(({ projectId }) => !projectIds.has(projectId))) {
+    throw new BackupValidationError('Import contains a milestone whose project is missing.');
+  }
+  if (backup.entities.tasks.some(({ milestoneId, projectId }) => milestoneId !== undefined
+    && (!milestoneIds.has(milestoneId) || backup.entities.milestones.find(({ id }) => id === milestoneId)?.projectId !== projectId))) {
+    throw new BackupValidationError('Import contains a task whose milestone is missing or belongs to another project.');
+  }
+  if (backup.entities.taskRevisions.some(({ taskId, snapshot }) => !taskIds.has(taskId) || snapshot.id !== taskId)) {
+    throw new BackupValidationError('Import contains a task revision whose task is missing or inconsistent.');
+  }
+  if (backup.entities.scheduleRules.some(({ blockId }) => blockId !== undefined && !blockIds.has(blockId))) {
+    throw new BackupValidationError('Import contains a routine assigned to a missing block.');
   }
   if (backup.entities.timeEntries.some(({ taskId }) => !taskIds.has(taskId))) {
     throw new BackupValidationError('Import contains a TimeEntry whose task is missing.');
@@ -156,12 +195,15 @@ export function validateBackup(input: unknown): FlowBackup {
   if (backup.entities.habits.some(({ lifeAreaId }) => lifeAreaId !== undefined && !areaIds.has(lifeAreaId))) {
     throw new BackupValidationError('Import contains a routine or habit whose Life Area is missing.');
   }
+  if (backup.entities.notes.some(({ notebookId }) => !notebookIds.has(notebookId))) {
+    throw new BackupValidationError('Import contains a note whose notebook is missing.');
+  }
   assertUnique(backup.entities.taskOccurrences.map(({ taskId, localDate }) => `${taskId}\u0000${localDate}`), 'task/date pairs');
 
   return backup;
 }
 
-export async function exportBackupData(): Promise<FlowBackup> {
+export async function exportBackupData(): Promise<SoftlyForwardBackup> {
   try {
     const database = await openDatabase();
     const transaction = database.transaction([...storeNames], 'readonly');
@@ -170,43 +212,58 @@ export async function exportBackupData(): Promise<FlowBackup> {
     const habits = transaction.objectStore('habits').getAll();
     const habitLogs = transaction.objectStore('habitLogs').getAll();
     const projects = transaction.objectStore('projects').getAll();
+    const routineBlocks = transaction.objectStore('routineBlocks').getAll();
+    const milestones = transaction.objectStore('milestones').getAll();
     const tasks = transaction.objectStore('tasks').getAll();
+    const taskRevisions = transaction.objectStore('taskRevisions').getAll();
     const taskOccurrences = transaction.objectStore('taskOccurrences').getAll();
     const timeEntries = transaction.objectStore('timeEntries').getAll();
     const activeTimers = transaction.objectStore('activeTimers').getAll();
     const dayReviews = transaction.objectStore('dayReviews').getAll();
     const calendarEvents = transaction.objectStore('calendarEvents').getAll();
-    const [lifeAreaRecords, scheduleRuleRecords, habitRecords, habitLogRecords, projectRecords, taskRecords, taskOccurrenceRecords, timeEntryRecords, activeTimerRecords, dayReviewRecords, calendarEventRecords] = await Promise.all([
+    const notebooks = transaction.objectStore('notebooks').getAll();
+    const notes = transaction.objectStore('notes').getAll();
+    const [lifeAreaRecords, scheduleRuleRecords, routineBlockRecords, habitRecords, habitLogRecords, projectRecords, milestoneRecords, taskRecords, taskRevisionRecords, taskOccurrenceRecords, timeEntryRecords, activeTimerRecords, dayReviewRecords, calendarEventRecords, notebookRecords, noteRecords] = await Promise.all([
       lifeAreas,
       scheduleRules,
+      routineBlocks,
       habits,
       habitLogs,
       projects,
+      milestones,
       tasks,
+      taskRevisions,
       taskOccurrences,
       timeEntries,
       activeTimers,
       dayReviews,
       calendarEvents,
+      notebooks,
+      notes,
     ]);
     await transaction.done;
     return validateBackup({
-      format: 'flow-backup',
+      format: 'softly-forward-backup',
       formatVersion: BACKUP_FORMAT_VERSION,
       databaseVersion: DATABASE_VERSION,
       exportedAt: new Date().toISOString(),
       entities: {
         lifeAreas: lifeAreaRecords,
         scheduleRules: scheduleRuleRecords,
+        routineBlocks: routineBlockRecords,
         habits: habitRecords,
         habitLogs: habitLogRecords,
         projects: projectRecords,
+        milestones: milestoneRecords,
         tasks: taskRecords,
+        taskRevisions: taskRevisionRecords,
         taskOccurrences: taskOccurrenceRecords,
         timeEntries: timeEntryRecords,
         activeTimers: activeTimerRecords,
         dayReviews: dayReviewRecords,
         calendarEvents: calendarEventRecords,
+        notebooks: notebookRecords,
+        notes: noteRecords,
       },
     });
   } catch (cause) {
@@ -219,7 +276,7 @@ export async function exportBackup(): Promise<string> {
   return JSON.stringify(await exportBackupData(), null, 2);
 }
 
-function parseBackupInput(input: string | unknown): FlowBackup {
+function parseBackupInput(input: string | unknown): SoftlyForwardBackup {
   if (typeof input !== 'string') return validateBackup(input);
   let parsed: unknown;
   try {
@@ -247,6 +304,7 @@ export async function restoreBackup(input: string | unknown): Promise<void> {
       }
       await Promise.all(requests);
       await transaction.done;
+      notifyLocalDatabaseChanged();
     } catch (cause) {
       transaction.abort();
       await transaction.done.catch(() => undefined);

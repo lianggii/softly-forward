@@ -11,31 +11,30 @@ import {
   projectsRepository,
 } from '../data/repositories';
 
-type Props = { onError: (error: unknown) => void; onNotice: (message: string) => void };
+type Props = { onError: (error: unknown) => void; onNotice: (message: string) => void; searchQuery?: string; onOpenArea?: (areaId: string) => void };
 
 function localTimeOf(timestamp: string): string {
   const date = new Date(timestamp);
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
-export function LifeAreasPanel({ onError, onNotice }: Props) {
+export function LifeAreasPanel({ onError, onNotice, searchQuery = '', onOpenArea }: Props) {
   const [areas, setAreas] = useState<LifeArea[]>([]);
-  const [habits, setHabits] = useState<Awaited<ReturnType<typeof habitsRepository.list>>>([]);
-  const [rules, setRules] = useState<Awaited<ReturnType<typeof scheduleRulesRepository.list>>>([]);
   const [projects, setProjects] = useState<Awaited<ReturnType<typeof projectsRepository.list>>>([]);
   const [tasks, setTasks] = useState<Awaited<ReturnType<typeof tasksRepository.list>>>([]);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [editingAreaId, setEditingAreaId] = useState<string>();
+  const [areaNameDraft, setAreaNameDraft] = useState('');
+  const [areaDescriptionDraft, setAreaDescriptionDraft] = useState('');
   const [loading, setLoading] = useState(true);
+  const normalizedSearch = searchQuery.trim().toLocaleLowerCase();
 
   async function refresh() {
-    const [nextAreas, nextHabits, nextRules, nextProjects, nextTasks] = await Promise.all([
-      lifeAreasRepository.list(), habitsRepository.list(), scheduleRulesRepository.list(),
-      projectsRepository.list(), tasksRepository.list(),
+    const [nextAreas, nextProjects, nextTasks] = await Promise.all([
+      lifeAreasRepository.list(), projectsRepository.list(), tasksRepository.list(),
     ]);
     setAreas([...nextAreas].sort((left, right) => left.name.localeCompare(right.name)));
-    setHabits(nextHabits);
-    setRules(nextRules);
     setProjects(nextProjects);
     setTasks(nextTasks);
     setLoading(false);
@@ -47,6 +46,7 @@ export function LifeAreasPanel({ onError, onNotice }: Props) {
     event.preventDefault();
     try {
       await lifeAreasRepository.create({ name: name.trim(), ...(description.trim() ? { description: description.trim() } : {}) });
+      window.dispatchEvent(new Event('softly-forward:life-areas-changed'));
       setName('');
       setDescription('');
       await refresh();
@@ -57,42 +57,48 @@ export function LifeAreasPanel({ onError, onNotice }: Props) {
   async function removeArea(area: LifeArea) {
     try {
       await lifeAreasRepository.delete(area.id);
+      window.dispatchEvent(new Event('softly-forward:life-areas-changed'));
       await refresh();
       onNotice('Life Area deleted.');
     } catch (error) { onError(error); }
   }
 
+  async function saveArea(area: LifeArea) {
+    const nextName = areaNameDraft.trim();
+    if (!nextName) { onError(new Error('Life Area name cannot be empty.')); return; }
+    try {
+      await lifeAreasRepository.update(area.id, { name: nextName, description: areaDescriptionDraft.trim() || undefined });
+      window.dispatchEvent(new Event('softly-forward:life-areas-changed'));
+      setEditingAreaId(undefined);
+      await refresh();
+      onNotice('Life Area updated.');
+    } catch (error) { onError(error); }
+  }
+
   return <section className="content-section" aria-labelledby="areas-heading">
-    <div className="section-heading"><div><p className="eyebrow">Your life, in context</p><h2 id="areas-heading">Life Areas</h2></div><span className="date-chip">Organize routines and projects</span></div>
-    <p className="section-intro">Life Areas connect routines and project work so you can see where each item belongs. Habits stay independent.</p>
+    <div className="section-heading"><div><p className="eyebrow">Your work, by area</p><h2 id="areas-heading">Life Areas</h2></div></div>
+    <p className="section-intro">Each area has its own goals and tasks. Open an area to work inside it; routines are planned separately.</p>
     <form className="create-row area-create-row" onSubmit={(event) => void addArea(event)}>
       <label className="sr-only" htmlFor="new-area-name">Life Area name</label>
       <input id="new-area-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={100} placeholder="Name an area…" required />
       <label className="sr-only" htmlFor="new-area-description">Description (optional)</label>
-      <input id="new-area-description" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={1000} placeholder="What belongs here? (optional)" />
+      <input id="new-area-description" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={1000} placeholder="Description (optional)" />
       <button className="button primary" type="submit">Add area</button>
     </form>
     {loading ? <p className="empty-state">Loading Life Areas…</p> : areas.length === 0 ? <div className="empty-state"><span className="empty-icon" aria-hidden="true">◇</span><h3>No Life Areas yet</h3><p>Start with one or two areas you care about. Existing records can stay unassigned until you organize them.</p></div> : <div className="area-grid">
-      {[...areas].sort((left, right) => left.name.localeCompare(right.name)).map((area) => {
+      {[...areas].sort((left, right) => left.name.localeCompare(right.name)).filter((area) => !normalizedSearch || `${area.name} ${area.description ?? ''}`.toLocaleLowerCase().includes(normalizedSearch)).map((area) => {
         const areaProjects = projects.filter((project) => project.lifeAreaId === area.id).sort((left, right) => left.name.localeCompare(right.name));
         const projectIds = new Set(areaProjects.map((project) => project.id));
-        const areaTasks = tasks.filter((task) => projectIds.has(task.projectId));
-        const scheduledHabitIds = new Set(rules.flatMap((rule) => rule.habitId ? [rule.habitId] : []));
-        const areaRoutines = habits.filter((habit) => habit.lifeAreaId === area.id && (habit.kind === 'routine' || scheduledHabitIds.has(habit.id))).sort((left, right) => left.name.localeCompare(right.name));
+        const areaTasks = tasks.filter((task) => task.lifeAreaId === area.id || (task.projectId && projectIds.has(task.projectId)));
         return <article className="area-card" key={area.id}>
-          <header><div><p className="eyebrow">Life Area</p><h3>{area.name}</h3>{area.description && <p className="muted">{area.description}</p>}</div><button className="text-button danger-text" onClick={() => void removeArea(area)}>Delete</button></header>
-          <details className="advanced-details area-details">
-            <summary>{areaRoutines.length} routines · {areaProjects.length} projects · {areaTasks.length} tasks</summary>
-            <div className="area-contents">
-            <div><h4>Routines</h4>{areaRoutines.length ? <ul>{areaRoutines.map((habit) => <li key={habit.id}>{habit.name}</li>)}</ul> : <p className="muted">None yet</p>}</div>
-            <div><h4>Projects &amp; tasks</h4>{areaProjects.length ? <ul>{areaProjects.map((project) => { const projectTasks = tasks.filter((task) => task.projectId === project.id).sort((left, right) => left.title.localeCompare(right.title)); return <li key={project.id}><strong>{project.name}</strong>{project.goal && <p className="muted">Goal: {project.goal}</p>}{projectTasks.length ? <ul>{projectTasks.map((task) => <li key={task.id}>{task.title}</li>)}</ul> : null}</li>; })}</ul> : <p className="muted">None yet</p>}</div>
-            {areaTasks.length > 0 && <p className="area-summary">{areaTasks.filter((task) => task.status === 'done').length} of {areaTasks.length} tasks completed</p>}
-            </div>
-          </details>
-        </article>;
+          <header><div className="area-card-main"><p className="eyebrow">Life Area</p>{editingAreaId === area.id
+            ? <form className="area-inline-edit" onSubmit={(event) => { event.preventDefault(); void saveArea(area); }}><label className="sr-only" htmlFor={`edit-area-name-${area.id}`}>Life Area name</label><input id={`edit-area-name-${area.id}`} value={areaNameDraft} onChange={(event) => setAreaNameDraft(event.target.value)} maxLength={100} required autoFocus /><label className="sr-only" htmlFor={`edit-area-description-${area.id}`}>Description (optional)</label><textarea id={`edit-area-description-${area.id}`} value={areaDescriptionDraft} onChange={(event) => setAreaDescriptionDraft(event.target.value)} maxLength={1000} rows={2} placeholder="Description (optional)" /><div><button className="button small primary" type="submit">Save</button><button className="button small" type="button" onClick={() => setEditingAreaId(undefined)}>Cancel</button></div></form>
+            : <><h3>{area.name}</h3>{area.description && <p className="muted">{area.description}</p>}</>}</div><div className="entity-actions">{onOpenArea && <button className="text-button" type="button" onClick={() => onOpenArea(area.id)}>Open area</button>}{editingAreaId !== area.id && <button className="text-button" type="button" onClick={() => { setEditingAreaId(area.id); setAreaNameDraft(area.name); setAreaDescriptionDraft(area.description ?? ''); }}>Edit</button>}<button className="text-button danger-text" type="button" onClick={() => void removeArea(area)}>Delete</button></div></header>
+          <button className="area-open-row" type="button" onClick={() => onOpenArea?.(area.id)}><span>{areaProjects.length} goals</span><span>{areaTasks.length} tasks</span><span className="area-open-arrow" aria-hidden="true">→</span></button>
+      </article>;
       })}
     </div>}
-    <p className="inline-note">Areas with connected routines or projects cannot be deleted. Habits are managed separately and do not belong to an area.</p>
+    <p className="inline-note">Independent habits stay in Habits. Scheduled routines stay in Plan Your Days.</p>
   </section>;
 }
 

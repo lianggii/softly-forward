@@ -1,14 +1,14 @@
 [package]
-name = "flow"
-version = "0.1.0"
+name = "softly-forward"
+version = "1.1.0"
 description = "Local-first personal productivity app"
-authors = ["Flow"]
+authors = ["Softly Forward"]
 license = "MIT"
 edition = "2021"
 rust-version = "1.90"
 
 [lib]
-name = "flow_lib"
+name = "softly_forward_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -17,6 +17,14 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-notification = "2"
+tauri-plugin-google-auth = { path = "plugins" }
+rand = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
 
 [profile.release]
 codegen-units = 1

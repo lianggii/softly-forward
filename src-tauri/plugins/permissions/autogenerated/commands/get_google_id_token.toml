@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-get-google-id-token"
+description = "Enables the get_google_id_token command without any pre-configured scope."
+commands.allow = ["get_google_id_token"]
+
+[[permission]]
+identifier = "deny-get-google-id-token"
+description = "Denies the get_google_id_token command without any pre-configured scope."
+commands.deny = ["get_google_id_token"]

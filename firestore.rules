@@ -1,0 +1,29 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId}/records/{recordId} {
+      function ownsWorkspace() {
+        return request.auth != null && request.auth.uid == userId;
+      }
+
+      function validRecord() {
+        return request.resource.data.keys().hasOnly(['id', 'store', 'updatedAt', 'deleted', 'data'])
+          && request.resource.data.id is string
+          && request.resource.data.store is string
+          && request.resource.data.store in [
+            'lifeAreas', 'scheduleRules', 'routineBlocks', 'habits', 'habitLogs',
+            'projects', 'milestones', 'tasks', 'taskRevisions', 'taskOccurrences',
+            'timeEntries', 'activeTimers', 'dayReviews', 'calendarEvents', 'notebooks', 'notes'
+          ]
+          && request.resource.data.updatedAt is string
+          && request.resource.data.deleted is bool
+          && (request.resource.data.deleted == true || request.resource.data.data is map);
+      }
+
+      allow read: if ownsWorkspace();
+      allow create, update: if ownsWorkspace() && validRecord();
+      allow delete: if false;
+    }
+  }
+}

@@ -1,10 +1,28 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb';
 import type { EntityByStore, StoreName } from './domain';
 
+// Keep the original IndexedDB name so existing local records survive the brand change.
 export const DATABASE_NAME = 'flow-data';
-export const DATABASE_VERSION = 9;
+export const DATABASE_VERSION = 13;
 
-interface FlowDB extends DBSchema {
+export const localDatabaseChangedEvent = 'softly-forward:local-database-changed';
+type DatabaseStoreName = StoreName | 'syncState';
+
+export function notifyLocalDatabaseChanged(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(localDatabaseChangedEvent));
+}
+
+export type SyncStateRecord = {
+  id: string;
+  remoteUpdatedAt: string;
+  localHash: string | null;
+};
+
+export interface SoftlyForwardDB extends DBSchema {
+  syncState: {
+    key: string;
+    value: SyncStateRecord;
+  };
   lifeAreas: {
     key: string;
     value: EntityByStore['lifeAreas'];
@@ -13,6 +31,10 @@ interface FlowDB extends DBSchema {
     key: string;
     value: EntityByStore['scheduleRules'];
     indexes: { 'by-habitId': string };
+  };
+  routineBlocks: {
+    key: string;
+    value: EntityByStore['routineBlocks'];
   };
   habits: {
     key: string;
@@ -30,10 +52,20 @@ interface FlowDB extends DBSchema {
     key: string;
     value: EntityByStore['projects'];
   };
+  milestones: {
+    key: string;
+    value: EntityByStore['milestones'];
+    indexes: { 'by-projectId': string };
+  };
   tasks: {
     key: string;
     value: EntityByStore['tasks'];
-    indexes: { 'by-projectId': string };
+    indexes: { 'by-projectId': string; 'by-milestoneId': string; 'by-lifeAreaId': string };
+  };
+  taskRevisions: {
+    key: string;
+    value: EntityByStore['taskRevisions'];
+    indexes: { 'by-taskId': string };
   };
   taskOccurrences: {
     key: string;
@@ -63,11 +95,20 @@ interface FlowDB extends DBSchema {
     value: EntityByStore['calendarEvents'];
     indexes: { 'by-localDate': string };
   };
+  notebooks: {
+    key: string;
+    value: EntityByStore['notebooks'];
+  };
+  notes: {
+    key: string;
+    value: EntityByStore['notes'];
+    indexes: { 'by-notebookId': string };
+  };
 }
 
-export type FlowDatabase = IDBPDatabase<FlowDB>;
+export type SoftlyForwardDatabase = IDBPDatabase<SoftlyForwardDB>;
 
-function createVersionOneStores(database: FlowDatabase): void {
+function createVersionOneStores(database: SoftlyForwardDatabase): void {
   database.createObjectStore('scheduleRules', { keyPath: 'id' });
   database.createObjectStore('habits', { keyPath: 'id' });
   database.createObjectStore('habitLogs', { keyPath: 'id' });
@@ -77,7 +118,7 @@ function createVersionOneStores(database: FlowDatabase): void {
   database.createObjectStore('dayReviews', { keyPath: 'id' });
 }
 
-function migrateToVersionTwo(transaction: IDBPTransaction<FlowDB, StoreName[], 'versionchange'>): void {
+function migrateToVersionTwo(transaction: IDBPTransaction<SoftlyForwardDB, DatabaseStoreName[], 'versionchange'>): void {
   const habitLogs = transaction.objectStore('habitLogs');
   habitLogs.createIndex('by-habit-date', ['habitId', 'localDate'], { unique: true });
   habitLogs.createIndex('by-habitId', 'habitId');
@@ -87,11 +128,11 @@ function migrateToVersionTwo(transaction: IDBPTransaction<FlowDB, StoreName[], '
   transaction.objectStore('dayReviews').createIndex('by-localDate', 'localDate', { unique: true });
 }
 
-function migrateToVersionThree(transaction: IDBPTransaction<FlowDB, StoreName[], 'versionchange'>): void {
+function migrateToVersionThree(transaction: IDBPTransaction<SoftlyForwardDB, DatabaseStoreName[], 'versionchange'>): void {
   transaction.objectStore('scheduleRules').createIndex('by-habitId', 'habitId', { unique: true });
 }
 
-function migrateToVersionFour(database: FlowDatabase, transaction: IDBPTransaction<FlowDB, StoreName[], 'versionchange'>): void {
+function migrateToVersionFour(database: SoftlyForwardDatabase, transaction: IDBPTransaction<SoftlyForwardDB, DatabaseStoreName[], 'versionchange'>): void {
   database.createObjectStore('lifeAreas', { keyPath: 'id' });
   const occurrences = database.createObjectStore('taskOccurrences', { keyPath: 'id' });
   occurrences.createIndex('by-task-date', ['taskId', 'localDate'], { unique: true });
@@ -114,7 +155,7 @@ function migrateToVersionFour(database: FlowDatabase, transaction: IDBPTransacti
   });
 }
 
-function migrateToVersionFive(transaction: IDBPTransaction<FlowDB, StoreName[], 'versionchange'>): void {
+function migrateToVersionFive(transaction: IDBPTransaction<SoftlyForwardDB, DatabaseStoreName[], 'versionchange'>): void {
   const habits = transaction.objectStore('habits');
   void Promise.all([
     transaction.objectStore('scheduleRules').getAll(),
@@ -132,7 +173,7 @@ function migrateToVersionFive(transaction: IDBPTransaction<FlowDB, StoreName[], 
   });
 }
 
-function migrateToVersionSix(database: FlowDatabase): void {
+function migrateToVersionSix(database: SoftlyForwardDatabase): void {
   const events = database.createObjectStore('calendarEvents', { keyPath: 'id' });
   events.createIndex('by-localDate', 'localDate');
 }
@@ -145,18 +186,44 @@ function migrateToVersionSeven(): void {}
 function migrateToVersionEight(): void {}
 
 // Version 9 adds a single persisted running timer. Existing time entries are preserved.
-function migrateToVersionNine(database: FlowDatabase): void {
+function migrateToVersionNine(database: SoftlyForwardDatabase): void {
   const timers = database.createObjectStore('activeTimers', { keyPath: 'id' });
   timers.createIndex('by-taskId', 'taskId', { unique: true });
 }
 
-const connections = new Map<string, Promise<FlowDatabase>>();
+function migrateToVersionTen(database: SoftlyForwardDatabase, transaction: IDBPTransaction<SoftlyForwardDB, DatabaseStoreName[], 'versionchange'>): void {
+  database.createObjectStore('routineBlocks', { keyPath: 'id' });
+  const milestones = database.createObjectStore('milestones', { keyPath: 'id' });
+  milestones.createIndex('by-projectId', 'projectId');
+  const tasks = transaction.objectStore('tasks');
+  tasks.createIndex('by-milestoneId', 'milestoneId');
+  const revisions = database.createObjectStore('taskRevisions', { keyPath: 'id' });
+  revisions.createIndex('by-taskId', 'taskId');
+}
 
-export function openDatabase(name = DATABASE_NAME): Promise<FlowDatabase> {
+function migrateToVersionEleven(database: SoftlyForwardDatabase): void {
+  database.createObjectStore('notebooks', { keyPath: 'id' });
+  const notes = database.createObjectStore('notes', { keyPath: 'id' });
+  notes.createIndex('by-notebookId', 'notebookId');
+}
+
+// Version 12 adds a direct Life Area link for tasks. Existing project tasks remain
+// attached to their projects and can still be grouped under the project's goal.
+function migrateToVersionTwelve(transaction: IDBPTransaction<SoftlyForwardDB, DatabaseStoreName[], 'versionchange'>): void {
+  transaction.objectStore('tasks').createIndex('by-lifeAreaId', 'lifeAreaId');
+}
+
+function migrateToVersionThirteen(database: SoftlyForwardDatabase): void {
+  database.createObjectStore('syncState', { keyPath: 'id' });
+}
+
+const connections = new Map<string, Promise<SoftlyForwardDatabase>>();
+
+export function openDatabase(name = DATABASE_NAME): Promise<SoftlyForwardDatabase> {
   const cached = connections.get(name);
   if (cached) return cached;
 
-  const connection = openDB<FlowDB>(name, DATABASE_VERSION, {
+  const connection = openDB<SoftlyForwardDB>(name, DATABASE_VERSION, {
     upgrade(database, oldVersion, _newVersion, transaction) {
       if (oldVersion < 1) createVersionOneStores(database);
       if (oldVersion < 2) migrateToVersionTwo(transaction);
@@ -167,6 +234,10 @@ export function openDatabase(name = DATABASE_NAME): Promise<FlowDatabase> {
       if (oldVersion < 7) migrateToVersionSeven();
       if (oldVersion < 8) migrateToVersionEight();
       if (oldVersion < 9) migrateToVersionNine(database);
+      if (oldVersion < 10) migrateToVersionTen(database, transaction);
+      if (oldVersion < 11) migrateToVersionEleven(database);
+      if (oldVersion < 12) migrateToVersionTwelve(transaction);
+      if (oldVersion < 13) migrateToVersionThirteen(database);
     },
   });
   connections.set(name, connection);
@@ -198,13 +269,18 @@ export async function deleteDatabase(name: string): Promise<void> {
 export const storeNames: readonly StoreName[] = [
   'lifeAreas',
   'scheduleRules',
+  'routineBlocks',
   'habits',
   'habitLogs',
   'projects',
+  'milestones',
   'tasks',
+  'taskRevisions',
   'taskOccurrences',
   'timeEntries',
   'activeTimers',
   'dayReviews',
   'calendarEvents',
+  'notebooks',
+  'notes',
 ];

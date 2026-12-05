@@ -40,6 +40,10 @@ const scheduleRuleBase = z.object({
   habitId: identifierSchema.optional(),
   timeOfDay: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
   durationMinutes: z.number().int().min(0).max(24 * 60).optional(),
+  blockId: identifierSchema.optional(),
+  priority: z.enum(['protect', 'keep', 'flexible']).optional(),
+  minimumDurationMinutes: z.number().int().min(0).max(24 * 60).optional(),
+  splittable: z.boolean().optional(),
   enabled: z.boolean(),
 });
 
@@ -78,12 +82,35 @@ export const scheduleRuleSchema = scheduleRuleBase.extend({
       context.addIssue({ code: 'custom', path: ['applicability', 'activeDayOffsets'], message: 'Offsets must not contain duplicates' });
     }
   }
+}).superRefine(({ durationMinutes, minimumDurationMinutes }, context) => {
+  if (durationMinutes !== undefined && minimumDurationMinutes !== undefined && minimumDurationMinutes > durationMinutes) {
+    context.addIssue({ code: 'custom', path: ['minimumDurationMinutes'], message: 'Minimum duration cannot exceed the target duration' });
+  }
+});
+
+export const routineBlockSchema = z.object({
+  ...entityMetadata,
+  name: z.string().trim().min(1).max(80),
+  startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  weekdays: z.array(z.number().int().min(0).max(6)).min(1),
+  position: z.number().int().min(0).max(1000),
+  enabled: z.boolean(),
+  override: z.boolean().optional(),
+}).strict().superRefine((block, context) => {
+  if (block.endTime <= block.startTime) {
+    context.addIssue({ code: 'custom', path: ['endTime'], message: 'A routine block must end after it starts on the same local day' });
+  }
+  if (new Set(block.weekdays).size !== block.weekdays.length) {
+    context.addIssue({ code: 'custom', path: ['weekdays'], message: 'Weekdays must not contain duplicates' });
+  }
 });
 
 export const habitSchema = z.object({
   ...entityMetadata,
   name: z.string().trim().min(1).max(160),
   description: z.string().max(2000).optional(),
+  icon: z.string().trim().min(1).max(16).optional(),
   // Routines have schedules; independent habits can be tracked without one.
   kind: z.enum(['routine', 'habit']).optional(),
   lifeAreaId: identifierSchema.optional(),
@@ -103,39 +130,101 @@ export const habitLogSchema = z.object({
   durationMinutes: z.number().int().min(0).max(24 * 60).optional(),
 }).strict();
 
+const recurrenceBounds = {
+  startDate: localDateSchema.optional(),
+  endDate: localDateSchema.optional(),
+};
+
 const taskWeekdayRecurrenceSchema = z.object({
   kind: z.literal('weekdays'),
   weekdays: z.array(z.number().int().min(0).max(6)).min(1),
+  ...recurrenceBounds,
 }).strict().superRefine(({ weekdays }, context) => {
   if (new Set(weekdays).size !== weekdays.length) {
     context.addIssue({ code: 'custom', path: ['weekdays'], message: 'Weekdays must not contain duplicates' });
   }
 });
 
-export const taskScheduleSchema = z.discriminatedUnion('kind', [
+const intervalRecurrenceSchema = z.object({
+  kind: z.literal('interval'),
+  every: z.number().int().min(1).max(366),
+  unit: z.enum(['days', 'weeks']),
+  startDate: localDateSchema,
+  endDate: localDateSchema.optional(),
+  weekdays: z.array(z.number().int().min(0).max(6)).min(1).optional(),
+}).strict().superRefine(({ unit, weekdays }, context) => {
+  if (unit === 'days' && weekdays) context.addIssue({ code: 'custom', path: ['weekdays'], message: 'Weekday selection is only used for weekly intervals' });
+  if (weekdays && new Set(weekdays).size !== weekdays.length) context.addIssue({ code: 'custom', path: ['weekdays'], message: 'Weekdays must not contain duplicates' });
+});
+
+const monthlyRecurrenceSchema = z.object({
+  kind: z.literal('monthly'),
+  days: z.array(z.number().int().min(1).max(31)).min(1),
+  ...recurrenceBounds,
+}).strict().superRefine(({ days }, context) => {
+  if (new Set(days).size !== days.length) context.addIssue({ code: 'custom', path: ['days'], message: 'Monthly dates must not contain duplicates' });
+});
+
+export const taskScheduleSchema = z.union([
   z.object({ kind: z.literal('once'), date: localDateSchema }).strict(),
   taskWeekdayRecurrenceSchema,
-]);
+  intervalRecurrenceSchema,
+  monthlyRecurrenceSchema,
+]).superRefine((schedule, context) => {
+  if ('startDate' in schedule && schedule.startDate && schedule.endDate && schedule.endDate < schedule.startDate) {
+    context.addIssue({ code: 'custom', path: ['endDate'], message: 'End date must be on or after the recurrence start date' });
+  }
+});
 
 export const projectSchema = z.object({
   ...entityMetadata,
   name: z.string().trim().min(1).max(160),
   description: z.string().max(4000).optional(),
   goal: z.string().max(1000).optional(),
+  goalTargetDate: localDateSchema.optional(),
   status: z.enum(['active', 'completed', 'archived']),
   lifeAreaId: identifierSchema.optional(),
 }).strict();
 
-export const taskSchema = z.object({
+export const milestoneSchema = z.object({
   ...entityMetadata,
   projectId: identifierSchema,
+  title: z.string().trim().min(1).max(160),
+  description: z.string().max(4000).optional(),
+  targetDate: localDateSchema.optional(),
+  position: z.number().int().min(0).max(10000),
+}).strict();
+
+export const taskChecklistItemSchema = z.object({
+  id: identifierSchema,
+  title: z.string().trim().min(1).max(240),
+  completed: z.boolean(),
+}).strict();
+
+export const taskSchema = z.object({
+  ...entityMetadata,
+  projectId: identifierSchema.optional(),
+  // Tasks may belong directly to a Life Area, without needing a goal/project.
+  lifeAreaId: identifierSchema.optional(),
+  milestoneId: identifierSchema.optional(),
   title: z.string().trim().min(1).max(240),
   description: z.string().max(4000).optional(),
+  estimateMinutes: z.number().int().min(1).max(7 * 24 * 60).optional(),
+  subtasks: z.array(taskChecklistItemSchema).max(200).optional(),
   status: z.enum(['todo', 'in_progress', 'done', 'cancelled']),
   schedule: taskScheduleSchema.optional(),
   timeOfDay: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
   durationMinutes: z.number().int().positive().max(24 * 60).optional(),
   reminderEnabled: z.boolean().optional(),
+  archivedAt: timestampSchema.optional(),
+  deletedAt: timestampSchema.optional(),
+}).strict();
+
+export const taskRevisionSchema = z.object({
+  ...entityMetadata,
+  taskId: identifierSchema,
+  operation: z.enum(['edit', 'archive', 'delete', 'restore']),
+  snapshot: taskSchema,
 }).strict();
 
 export const taskOccurrenceSchema = z.object({
@@ -192,6 +281,9 @@ export const dayReviewSchema = z.object({
   completedHabitIds: z.array(identifierSchema).default([]),
   completedTaskIds: z.array(identifierSchema).default([]),
   mood: z.enum(['great', 'good', 'okay', 'low', 'rough']).optional(),
+  energy: z.number().int().min(0).max(100).optional(),
+  stress: z.number().int().min(0).max(100).optional(),
+  happyMemory: z.boolean().optional(),
   finishReason: z.enum(['all_complete', 'bedtime', 'manual']).optional(),
 }).strict();
 
@@ -217,6 +309,23 @@ export const calendarEventSchema = z.object({
   }
 });
 
+export const notebookSchema = z.object({
+  ...entityMetadata,
+  name: z.string().trim().min(1).max(120),
+  color: z.string().trim().max(24).optional(),
+}).strict();
+
+export const noteSchema = z.object({
+  ...entityMetadata,
+  notebookId: identifierSchema,
+  title: z.string().trim().min(1).max(240),
+  markdown: z.string().max(100_000),
+  tags: z.array(z.string().trim().min(1).max(40)).default([]).optional(),
+  pinned: z.boolean().optional(),
+  isTemplate: z.boolean().optional(),
+  localDate: localDateSchema.optional(),
+}).strict();
+
 export type LifeArea = z.infer<typeof lifeAreaSchema>;
 export type ScheduleRule = z.infer<typeof scheduleRuleSchema>;
 export type Habit = z.infer<typeof habitSchema>;
@@ -230,33 +339,45 @@ export type TimeEntry = z.infer<typeof timeEntrySchema>;
 export type ActiveTimer = z.infer<typeof activeTimerSchema>;
 export type DayReview = z.infer<typeof dayReviewSchema>;
 export type CalendarEvent = z.infer<typeof calendarEventSchema>;
+export type Notebook = z.infer<typeof notebookSchema>;
+export type Note = z.infer<typeof noteSchema>;
 
 export const entitySchemas = {
   lifeAreas: lifeAreaSchema,
   scheduleRules: scheduleRuleSchema,
+  routineBlocks: routineBlockSchema,
   habits: habitSchema,
   habitLogs: habitLogSchema,
   projects: projectSchema,
+  milestones: milestoneSchema,
   tasks: taskSchema,
+  taskRevisions: taskRevisionSchema,
   taskOccurrences: taskOccurrenceSchema,
   timeEntries: timeEntrySchema,
   activeTimers: activeTimerSchema,
   dayReviews: dayReviewSchema,
   calendarEvents: calendarEventSchema,
+  notebooks: notebookSchema,
+  notes: noteSchema,
 } as const;
 
 export type EntityByStore = {
   lifeAreas: LifeArea;
   scheduleRules: ScheduleRule;
+  routineBlocks: z.infer<typeof routineBlockSchema>;
   habits: Habit;
   habitLogs: HabitLog;
   projects: Project;
+  milestones: z.infer<typeof milestoneSchema>;
   tasks: Task;
+  taskRevisions: z.infer<typeof taskRevisionSchema>;
   taskOccurrences: TaskOccurrence;
   timeEntries: TimeEntry;
   activeTimers: ActiveTimer;
   dayReviews: DayReview;
   calendarEvents: CalendarEvent;
+  notebooks: Notebook;
+  notes: Note;
 };
 
 export type StoreName = keyof EntityByStore;

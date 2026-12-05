@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Flow",
-  "version": "0.1.0",
-  "identifier": "app.flow.productivity",
+  "productName": "Softly Forward",
+  "version": "1.1.0",
+  "identifier": "app.softlyforward.productivity",
   "build": {
     "beforeDevCommand": "pnpm dev --host 127.0.0.1",
     "devUrl": "http://127.0.0.1:5173",
@@ -10,10 +10,15 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "appDirectoriesOverride": {
+      "config": "$CONFIG/app.flow.productivity",
+      "data": "$DATA/app.flow.productivity",
+      "localData": "$LOCALDATA/app.flow.productivity"
+    },
     "windows": [
       {
         "label": "main",
-        "title": "Flow",
+        "title": "Softly Forward",
         "width": 1260,
         "height": 820,
         "minWidth": 900,
@@ -28,10 +33,13 @@
   "bundle": {
     "active": true,
     "targets": ["rpm"],
+    "resources": {
+      "../public/sounds/*.wav": "sounds/"
+    },
     "category": "Productivity",
     "license": "MIT",
     "shortDescription": "Private personal productivity workspace",
-    "longDescription": "Flow keeps routines, tasks, time tracking, calendar events, and reflections on this device.",
+    "longDescription": "Softly Forward keeps routines, tasks, time tracking, calendar events, and reflections on this device.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

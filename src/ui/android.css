@@ -1,0 +1,644 @@
+/* Native Android presentation. The ?android-ux=preview switch lets us audit this
+   shell in a phone-sized browser without changing desktop responsive behavior. */
+@media (max-width: 700px) {
+  .app-frame.android-phone-ux {
+    position: fixed;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100dvh;
+    min-height: 100dvh;
+    padding: 0;
+    overflow: hidden;
+    background: var(--page-bg);
+  }
+
+  .app-frame.android-phone-ux .app-main {
+    position: relative;
+    display: flex;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .app-frame.android-phone-ux .app-topbar,
+  .app-frame.android-phone-ux.notes-active .app-topbar {
+    position: relative;
+    z-index: 100;
+    display: grid;
+    width: 100%;
+    min-height: calc(58px + env(safe-area-inset-top));
+    height: auto;
+    flex: 0 0 auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-rows: minmax(58px, auto) auto;
+    align-items: center;
+    gap: 2px 4px;
+    padding: env(safe-area-inset-top) 10px 0;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    background: var(--page-bg);
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .app-frame.android-phone-ux .mobile-workspace-trigger {
+    display: flex;
+    min-width: 0;
+    height: 48px;
+    grid-column: 1;
+    grid-row: 1;
+    align-items: center;
+    gap: 10px;
+    padding: 0 2px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--ink);
+    text-align: left;
+  }
+
+  .app-frame.android-phone-ux .mobile-workspace-title {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 16px;
+    font-weight: 720;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .app-frame.android-phone-ux .mobile-menu-glyph {
+    display: grid;
+    width: 24px;
+    flex: 0 0 24px;
+    gap: 2px;
+  }
+
+  .app-frame.android-phone-ux .mobile-menu-glyph i {
+    display: block;
+    width: 19px;
+    height: 2px;
+    border-radius: 2px;
+    background: currentColor;
+  }
+
+  .app-frame.android-phone-ux .mobile-menu-glyph i:nth-child(2) { width: 14px; }
+
+  .app-frame.android-phone-ux .header-tools {
+    display: flex;
+    min-width: 0;
+    grid-column: 2;
+    grid-row: 1;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0;
+  }
+
+  /* Keep quick add in the app bar so it never covers the task or calendar
+     currently in view. This rule applies only to the native Android shell. */
+  .app-frame.android-phone-ux .header-tools .android-topbar-quick-add-anchor {
+    position: relative;
+    z-index: auto;
+    inset: auto;
+    display: block;
+    flex: 0 0 44px;
+    margin: 0;
+  }
+
+  .app-frame.android-phone-ux .header-tools .android-topbar-quick-add-anchor .quick-add-button {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--muted);
+    box-shadow: none;
+  }
+
+  .app-frame.android-phone-ux .header-tools .android-topbar-quick-add-anchor .quick-add-button:hover,
+  .app-frame.android-phone-ux .header-tools .android-topbar-quick-add-anchor.is-open .quick-add-button {
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+  }
+
+  .app-frame.android-phone-ux .header-tools .android-topbar-quick-add-anchor.is-open { z-index: 145; }
+  .app-frame.android-phone-ux .header-tools .android-topbar-quick-add-anchor .quick-add-menu {
+    position: fixed;
+    z-index: 146;
+    top: calc(62px + env(safe-area-inset-top));
+    right: 12px;
+    bottom: auto;
+    left: auto;
+    width: min(330px, calc(100vw - 24px));
+    max-height: calc(100dvh - 142px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto;
+    border-radius: 18px;
+  }
+
+  .app-frame.android-phone-ux.settings-active .header-tools .android-topbar-quick-add-anchor,
+  .app-frame.android-phone-ux.journal-active .header-tools .android-topbar-quick-add-anchor { display: none; }
+
+  .app-frame.android-phone-ux .header-tools .global-action-button,
+  .app-frame.android-phone-ux .topbar-actions > .global-action-button,
+  .app-frame.android-phone-ux .topbar-actions .global-menu-anchor > .global-action-button {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    place-items: center;
+    border-radius: 12px;
+  }
+
+  .app-frame.android-phone-ux .topbar-actions {
+    display: flex;
+    min-width: 44px;
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+    align-items: center;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .app-frame.android-phone-ux .header-settings-button { order: 3; }
+  .app-frame.android-phone-ux .header-tools .global-search { order: 1; }
+  .app-frame.android-phone-ux .mood-tracker-trigger { order: 2; }
+  .app-frame.android-phone-ux .global-tab-nav { display: grid; }
+
+  .app-frame.android-phone-ux .global-tab-nav {
+    position: fixed;
+    z-index: 110;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    width: 100%;
+    min-height: calc(68px + env(safe-area-inset-bottom));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 2px;
+    margin: 0;
+    padding: 5px 7px calc(5px + env(safe-area-inset-bottom));
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 16px 16px 0 0;
+    background: var(--panel-bg);
+    box-shadow: 0 -5px 20px rgb(0 0 0 / 10%);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .app-frame.android-phone-ux .global-tab {
+    display: flex;
+    min-width: 0;
+    min-height: 54px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 3px 1px;
+    border: 0;
+    border-radius: 13px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 620;
+    line-height: 1.15;
+  }
+
+  .app-frame.android-phone-ux .global-tab.active {
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    box-shadow: none;
+  }
+
+  .app-frame.android-phone-ux .mobile-tab-icon { display: grid; width: 21px; height: 21px; place-items: center; }
+  .app-frame.android-phone-ux .mobile-tab-icon > .softly-forward-icon { width: 20px; height: 20px; }
+  .app-frame.android-phone-ux .mobile-tab-label { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+  .app-frame.android-phone-ux .main-content,
+  .app-frame.android-phone-ux .main-content[data-tab='notes'],
+  .app-frame.android-phone-ux .main-content[data-tab='habits'],
+  .app-frame.android-phone-ux .main-content[data-tab='journal'] {
+    width: 100% !important;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
+    margin: 0;
+    padding: 0 0 calc(76px + env(safe-area-inset-bottom));
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .app-frame.android-phone-ux .workspace-page-enter { min-height: 100%; padding: 0 16px 22px; }
+
+  .app-frame.android-phone-ux .content-section,
+  html[data-theme] .app-frame.android-phone-ux .content-section {
+    min-height: 0;
+    padding: 16px 0 24px;
+  }
+
+  .app-frame.android-phone-ux .content-section .section-heading { align-items: center; gap: 12px; margin-bottom: 14px; }
+  .app-frame.android-phone-ux .content-section .section-heading h2 { margin: 0; font-size: 23px; line-height: 1.25; }
+  .app-frame.android-phone-ux .content-section .section-intro { margin: 4px 0 16px; font-size: 13px; line-height: 1.55; }
+  .app-frame.android-phone-ux .section-heading .date-tools { max-width: 52%; }
+  .app-frame.android-phone-ux.habits-active .content-section .section-heading {
+    align-items: flex-start;
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 10px;
+    text-align: left;
+  }
+  .app-frame.android-phone-ux.habits-active .content-section .section-heading > div { min-width: 0; }
+  .app-frame.android-phone-ux.habits-active .content-section .section-heading :where(.eyebrow, h2) { text-align: left; }
+  .app-frame.android-phone-ux.habits-active .content-section .section-heading .date-chip { flex: 0 0 auto; align-self: center; white-space: nowrap; }
+
+  .app-frame.android-phone-ux :where(button, summary, input, select, textarea) { scroll-margin-block: 90px; }
+  .app-frame.android-phone-ux :where(.button, .text-button, .icon-button, .global-action-button, .nav-button) { min-height: 44px; }
+  .app-frame.android-phone-ux :where(input, select, textarea) { min-height: 46px; font-size: 16px; }
+  .app-frame.android-phone-ux :where(input[type='checkbox'], input[type='radio']) { min-width: 20px; min-height: 20px; }
+
+  .app-frame.android-phone-ux .today-command-center { grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 12px 0 18px; }
+  .app-frame.android-phone-ux .today-now-card,
+  .app-frame.android-phone-ux .today-next-card { min-height: 0; padding: 16px; border-radius: 16px; }
+  .app-frame.android-phone-ux .today-command-copy h3 { font-size: 18px; }
+  .app-frame.android-phone-ux .today-command-meta { font-size: 12px; }
+  .app-frame.android-phone-ux .adaptive-plan-inline { grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 13px; }
+  .app-frame.android-phone-ux .adaptive-plan-actions { width: 100%; grid-template-columns: minmax(0, 1fr); justify-items: stretch; }
+  .app-frame.android-phone-ux .adaptive-plan-actions .button { width: 100%; min-height: 46px; }
+  .app-frame.android-phone-ux :where(.task-row, .all-task-row, .inbox-page-row, .habit-focus-row) { min-height: 56px; }
+  .app-frame.android-phone-ux .inbox-page-row { grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 13px; }
+  .app-frame.android-phone-ux .inbox-page-actions { grid-template-columns: minmax(0, 1fr) 44px; }
+  .app-frame.android-phone-ux .task-detail-grid { grid-template-columns: minmax(0, 1fr); }
+
+  .app-frame.android-phone-ux .app-sidebar,
+  .app-frame.android-phone-ux .app-sidebar.is-collapsed {
+    position: fixed;
+    z-index: 132;
+    top: 0;
+    right: auto;
+    bottom: 0;
+    left: 0 !important;
+    display: flex;
+    width: min(340px, 86vw);
+    max-width: 86vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    min-height: 0;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 4px;
+    overflow: hidden;
+    padding: calc(9px + env(safe-area-inset-top)) 13px calc(12px + env(safe-area-inset-bottom));
+    border: 0;
+    border-right: 1px solid var(--line);
+    border-radius: 0 20px 20px 0;
+    background: var(--panel-muted);
+    box-shadow: 0 18px 44px rgb(0 0 0 / 28%);
+    opacity: 1;
+    transform: translateX(-104%);
+    visibility: hidden;
+    transition: transform .2s ease, visibility .2s ease;
+  }
+
+  .app-frame.android-phone-ux.mobile-navigation-open .app-sidebar { transform: translateX(0); visibility: visible; }
+  .app-frame.android-phone-ux .app-sidebar .sidebar-brand-row,
+  .app-frame.android-phone-ux .app-sidebar.is-collapsed .sidebar-brand-row { display: flex; min-height: 29px; flex-direction: row; align-items: center; margin: 0 6px 0; }
+  .app-frame.android-phone-ux .sidebar-collapse-toggle { display: none !important; }
+  .app-frame.android-phone-ux .app-sidebar .sidebar-caption { display: block; margin: 0; color: var(--muted); font-size: 10px; font-weight: 760; letter-spacing: .14em; line-height: 1.2; }
+  .app-frame.android-phone-ux .app-sidebar .section-nav,
+  .app-frame.android-phone-ux .app-sidebar.is-collapsed .section-nav {
+    display: grid;
+    width: 100%;
+    min-height: 0;
+    flex: 1 1 auto;
+    order: 1;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 2px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 0 2px 8px;
+  }
+  .app-frame.android-phone-ux .app-sidebar .sidebar-title-row,
+  .app-frame.android-phone-ux .app-sidebar.is-collapsed .sidebar-title-row {
+    min-height: 29px;
+    margin: 0 5px 0;
+  }
+  .app-frame.android-phone-ux .app-sidebar .sidebar-list-heading {
+    margin: 8px 10px 3px;
+    height: auto;
+    min-height: 12px;
+    overflow: visible;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 760;
+    letter-spacing: .12em;
+    line-height: 1.25;
+  }
+  .app-frame.android-phone-ux .app-sidebar .sidebar-list-heading:first-child { margin-top: 0; }
+  .app-frame.android-phone-ux .app-sidebar.sidebar-notes .sidebar-list-heading { margin: 7px 10px 2px; }
+  .app-frame.android-phone-ux .app-sidebar.sidebar-notes .sidebar-list-heading:first-child { margin-top: 0; }
+  .app-frame.android-phone-ux .app-sidebar.sidebar-notes .section-nav { gap: 2px; }
+  .app-frame.android-phone-ux .app-sidebar .nav-button,
+  .app-frame.android-phone-ux .app-sidebar.is-collapsed .nav-button {
+    display: grid;
+    width: 100%;
+    min-height: 48px;
+    flex: 0 0 auto;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    justify-content: stretch;
+    gap: 10px;
+    padding: 7px 10px;
+    border: 1px solid transparent;
+    border-radius: 13px;
+    font-size: 14px;
+  }
+  .app-frame.android-phone-ux .app-sidebar .nav-button:hover { background: color-mix(in srgb, var(--accent-soft) 58%, transparent); }
+  .app-frame.android-phone-ux .app-sidebar .nav-button.active { border-color: color-mix(in srgb, var(--accent) 24%, transparent); background: color-mix(in srgb, var(--accent-soft) 86%, var(--panel-bg)); color: var(--accent-strong); box-shadow: inset 3px 0 0 var(--accent); }
+  .app-frame.android-phone-ux .app-sidebar .nav-button.active .nav-icon { color: var(--accent-strong); }
+  .app-frame.android-phone-ux .app-sidebar.is-collapsed .nav-label { display: block; }
+  .app-frame.android-phone-ux .app-sidebar.is-collapsed .nav-icon { width: 24px; flex-basis: 24px; }
+  .app-frame.android-phone-ux .app-sidebar .sidebar-bottom { display: block; order: 2; flex: 0 0 auto; padding: 8px 2px 0; border-top: 1px solid var(--line); }
+  .app-frame.android-phone-ux .app-sidebar .sidebar-bottom > .quick-add-anchor { display: none; }
+
+  .app-frame.android-phone-ux .mobile-navigation-backdrop {
+    position: fixed;
+    z-index: 131;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: rgb(3 8 6 / 58%);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .app-frame.android-phone-ux .quick-add-anchor.mobile-quick-add-anchor {
+    position: fixed;
+    z-index: 115;
+    right: 18px;
+    bottom: calc(82px + env(safe-area-inset-bottom));
+    display: block;
+    margin: 0;
+  }
+  .app-frame.android-phone-ux .mobile-quick-add-anchor .quick-add-button {
+    display: grid;
+    width: 58px;
+    height: 58px;
+    place-items: center;
+    border: 0;
+    border-radius: 20px;
+    background: var(--accent);
+    color: var(--page-bg);
+    box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 32%, transparent);
+  }
+  .app-frame.android-phone-ux .mobile-quick-add-anchor .quick-add-menu {
+    position: fixed;
+    z-index: 141;
+    right: 14px;
+    bottom: calc(150px + env(safe-area-inset-bottom));
+    left: auto;
+    width: min(330px, calc(100vw - 28px));
+    max-height: calc(100dvh - 180px - env(safe-area-inset-top));
+    overflow-y: auto;
+    border-radius: 18px;
+  }
+  .app-frame.android-phone-ux .android-topbar-quick-add-anchor .quick-add-menu > button { min-height: 56px; padding: 11px 12px; }
+
+  .app-frame.android-phone-ux.notes-active .main-content { padding: 0 0 calc(76px + env(safe-area-inset-bottom)); }
+  .app-frame.android-phone-ux.notes-active .notes-workspace { display: block; width: 100%; height: 100%; min-height: 100%; overflow: hidden; }
+  .app-frame.android-phone-ux.notes-active .notes-list-pane { display: none !important; }
+  .app-frame.android-phone-ux.notes-active .note-editor-pane { width: 100%; height: 100%; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 0 8px; }
+  .app-frame.android-phone-ux.notes-active .note-editor { width: 100%; min-height: 100%; padding: 0; }
+  .app-frame.android-phone-ux.notes-active .note-editor-content { width: 100%; min-height: 100%; padding: 18px 17px 30px; }
+  .app-frame.android-phone-ux.notes-active .note-title-input { margin: 0 0 13px; font-size: 27px; text-align: left; }
+  .app-frame.android-phone-ux.notes-active .note-editor-context { justify-content: flex-start; margin: 0 0 14px; }
+  .app-frame.android-phone-ux.notes-active .note-markdown-input.rich-markdown-input,
+  .app-frame.android-phone-ux.notes-active .note-markdown-rendered { min-height: 45vh; flex: 1 0 auto; padding: 0 2px 22px; font-size: 16px; }
+  .app-frame.android-phone-ux.notes-active .note-editor-footer { display: none; }
+  .app-frame.android-phone-ux.notes-active .note-format-tools { position: sticky; right: auto; bottom: 0; left: auto; width: 100%; max-width: 100%; flex-wrap: nowrap; gap: 2px; overflow-x: auto; padding: 5px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-bg); box-shadow: 0 4px 15px rgb(0 0 0 / 12%); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .app-frame.android-phone-ux.notes-active .note-format-tools button { min-width: 42px; min-height: 42px; }
+  .app-frame.android-phone-ux.notes-active .notes-create-button { display: none; }
+  .app-frame.android-phone-ux.notes-active .app-topbar { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 58px 42px; }
+  .app-frame.android-phone-ux.notes-active .mobile-workspace-trigger { grid-column: 1; grid-row: 1; }
+  .app-frame.android-phone-ux.notes-active .header-tools { grid-column: 2; grid-row: 1; }
+  .app-frame.android-phone-ux.notes-active .topbar-actions { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; width: 100%; min-width: 0; height: 42px; margin: 0; padding: 0 3px; overflow: hidden; }
+  .app-frame.android-phone-ux.notes-active #softly-forward-tab-actions .notes-page-actions { width: 100%; max-width: none; justify-content: flex-end; gap: 4px; overflow: visible; }
+  .app-frame.android-phone-ux.notes-active #softly-forward-tab-actions .notes-page-actions .note-tool-button { width: 36px; height: 38px; flex-basis: 36px; }
+
+  .app-frame.android-phone-ux.journal-active .main-content { padding: 0 0 calc(76px + env(safe-area-inset-bottom)); }
+  .app-frame.android-phone-ux.journal-active .journal-workspace { display: block; width: 100%; height: 100%; min-height: 0; overflow: hidden; }
+  .app-frame.android-phone-ux.journal-active .journal-main-pane { display: block; width: 100%; height: 100%; min-height: 0; padding: 10px 12px 12px; }
+  .app-frame.android-phone-ux.journal-active .journal-center-column { display: flex; width: 100%; height: 100%; min-height: 0; flex-direction: column; }
+  .app-frame.android-phone-ux.journal-active .journal-entry-card { width: 100%; height: 100%; min-height: 0; flex: 1 1 auto; padding: 16px 15px 11px; border-radius: 16px; }
+  .app-frame.android-phone-ux.journal-active .journal-entry-heading { grid-template-columns: 40px minmax(0, 1fr) 46px; gap: 7px; }
+  .app-frame.android-phone-ux.journal-active .journal-entry-heading h1 { font-size: clamp(20px, 5vw, 25px); }
+  .app-frame.android-phone-ux.journal-active .journal-entry-editor { display: flex; min-height: 0; flex: 1 1 auto; margin-top: 10px; }
+  .app-frame.android-phone-ux.journal-active .journal-entry-editor .note-markdown-input.rich-markdown-input { width: 100%; height: 100%; min-height: 0 !important; flex: 1 1 auto; padding: 2px 4px 12px; font-size: 16px; }
+  .app-frame.android-phone-ux.journal-active .journal-entry-footer { min-height: 20px; margin-top: auto; }
+  .app-frame.android-phone-ux.journal-active .journal-entry-card > .journal-format-tools { flex: 0 0 auto; justify-content: flex-start; gap: 2px; margin: 7px 0 0; padding-top: 6px; overflow-x: auto; }
+  .app-frame.android-phone-ux.journal-active .journal-entry-card > .journal-format-tools button { min-width: 36px; min-height: 40px; }
+  .app-frame.android-phone-ux.journal-active .journal-sidebar { display: none; }
+  .app-frame.android-phone-ux.journal-active .android-topbar-quick-add-anchor { display: none; }
+
+  body.android-phone-ux .search-modal-backdrop,
+  body.android-phone-ux .mood-tracker-backdrop {
+    position: fixed;
+    z-index: 149;
+    inset: 0;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 12px 10px calc(10px + env(safe-area-inset-bottom));
+    background: rgb(3 8 6 / 54%);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  body.android-phone-ux .search-modal {
+    width: min(100%, 560px);
+    max-height: min(78dvh, 650px);
+    overflow: auto;
+    padding: 16px;
+    border-radius: 22px;
+  }
+  body.android-phone-ux .search-modal-field input { min-height: 50px; font-size: 16px; }
+  body.android-phone-ux .mood-tracker-popover {
+    position: fixed;
+    z-index: 150;
+    top: auto !important;
+    right: 0;
+    bottom: 0;
+    left: 0 !important;
+    display: flex;
+    width: 100%;
+    max-height: min(84dvh, 560px);
+    flex-direction: column;
+    gap: 0;
+    overflow: hidden;
+    padding: 14px 16px calc(12px + env(safe-area-inset-bottom));
+    border: 1px solid var(--line);
+    border-bottom: 0;
+    border-radius: 22px 22px 0 0;
+    background: var(--panel-bg);
+    box-shadow: 0 -12px 36px rgb(0 0 0 / 24%);
+    transform: none;
+  }
+  body.android-phone-ux .mood-journal-pane,
+  body.android-phone-ux .mood-tracker-pane { width: 100%; min-width: 0; }
+  body.android-phone-ux .mood-tracker-mobile-header { display: flex; min-height: 42px; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 12px; }
+  body.android-phone-ux .mood-tracker-mobile-header > div { display: grid; gap: 3px; }
+  body.android-phone-ux .mood-tracker-mobile-header small { color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+  body.android-phone-ux .mood-tracker-mobile-header strong { color: var(--ink); font-size: 13px; font-weight: 650; }
+  body.android-phone-ux .mood-tracker-mobile-header .mood-tracker-close { width: 40px; height: 40px; flex-basis: 40px; border: 1px solid var(--line); border-radius: 12px; }
+  body.android-phone-ux .mood-tracker-mobile-tabs { display: grid; flex: 0 0 auto; grid-template-columns: 1fr 1fr; gap: 3px; margin: 10px 0 7px; padding: 3px; border-radius: 13px; background: var(--panel-muted); }
+  body.android-phone-ux .mood-tracker-mobile-tabs button { min-height: 42px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 650; }
+  body.android-phone-ux .mood-tracker-mobile-tabs button[aria-selected="true"] { background: var(--panel-bg); color: var(--accent-strong); box-shadow: 0 1px 3px rgb(0 0 0 / 12%); }
+  body.android-phone-ux .mood-tracker-popover[data-mobile-pane="mood"] .mood-journal-pane,
+  body.android-phone-ux .mood-tracker-popover[data-mobile-pane="journal"] .mood-tracker-pane { display: none; }
+  body.android-phone-ux .mood-tracker-pane { display: grid; min-height: 0; flex: 1 1 auto; align-content: start; gap: 5px; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 4px; }
+  body.android-phone-ux .mood-tracker-pane fieldset { min-width: 0; margin: 0; padding: 11px 4px; border: 0; }
+  body.android-phone-ux .mood-tracker-pane .mood-picker legend { display: flex; min-height: 34px; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; padding: 0; color: var(--ink); font-size: 13px; letter-spacing: 0; line-height: 1.35; }
+  body.android-phone-ux .mood-tracker-pane .mood-picker legend .mood-tracker-close { display: none; }
+  body.android-phone-ux .mood-tracker-pane .mood-scale legend { position: static; display: flex; min-height: 28px; align-items: center; gap: 7px; margin: 0 0 10px; color: var(--muted); font-size: 10px; letter-spacing: .035em; line-height: 1.4; }
+  body.android-phone-ux .mood-tracker-pane .mood-scale-options { grid-template-columns: auto minmax(0, 1fr); gap: 9px; }
+  body.android-phone-ux .mood-tracker-pane .mood-scale-track { height: 30px; margin: 0 14px 3px; }
+  body.android-phone-ux .mood-tracker-pane .mood-scale-line { top: 12px; }
+  body.android-phone-ux .mood-tracker-pane .mood-scale-point { top: 0; width: 30px; height: 30px; }
+  body.android-phone-ux .mood-tracker-pane .mood-scale-point > span { width: 9px; height: 9px; }
+  body.android-phone-ux .mood-tracker-pane .mood-scale-labels { font-size: 10px; }
+  body.android-phone-ux .mood-tracker-pane .mood-scale-unset { min-height: 40px; padding: 0 2px; font-size: 11px; }
+  body.android-phone-ux .mood-tracker-pane .mood-option { min-height: 66px; gap: 5px; padding: 6px 2px; }
+  body.android-phone-ux .mood-tracker-pane .mood-option .mood-face { width: 28px; height: 28px; }
+  body.android-phone-ux .mood-tracker-pane .mood-option small { font-size: 10px; }
+  body.android-phone-ux .mood-tracker-popover[data-mobile-pane="journal"] .mood-journal-pane { display: flex; min-height: 0; flex: 1 1 auto; overflow-y: auto; padding: 0; }
+  body.android-phone-ux .mood-tracker-popover[data-mobile-pane="journal"] .mood-journal-heading { display: none; }
+  body.android-phone-ux .mood-tracker-popover[data-mobile-pane="journal"] .mood-journal-pane .note-markdown-input.rich-markdown-input { min-height: min(42dvh, 240px) !important; flex: 1 1 auto; padding: 12px 4px; font-size: 16px; }
+  body.android-phone-ux .mood-tracker-popover[data-mobile-pane="journal"] .mood-journal-pane .journal-format-tools { flex: 0 0 auto; overflow-x: auto; }
+  body.android-phone-ux .mood-options { gap: 6px; }
+
+  body.android-phone-ux .quick-create-backdrop {
+    align-items: flex-end;
+    padding: 12px 10px calc(10px + env(safe-area-inset-bottom));
+  }
+  body.android-phone-ux .quick-create-dialog {
+    width: 100%;
+    max-height: 88dvh;
+    overflow: auto;
+    padding: 20px 16px calc(18px + env(safe-area-inset-bottom));
+    border-radius: 22px 22px 16px 16px;
+  }
+  body.android-phone-ux .quick-create-dialog input,
+  body.android-phone-ux .quick-create-dialog select,
+  body.android-phone-ux .quick-create-dialog textarea { min-height: 48px; font-size: 16px; }
+  body.android-phone-ux .quick-create-dialog .form-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  body.android-phone-ux .quick-create-dialog .form-actions > .button { min-height: 48px; }
+
+  body.android-phone-ux .focus-backdrop {
+    align-items: flex-end;
+    padding: 0;
+    background: rgb(3 8 6 / 68%);
+  }
+  body.android-phone-ux .focus-workspace {
+    width: 100%;
+    max-width: 100%;
+    max-height: min(92dvh, 900px);
+    overflow: auto;
+    padding: 19px 17px calc(18px + env(safe-area-inset-bottom));
+    border: 1px solid var(--line);
+    border-bottom: 0;
+    border-radius: 24px 24px 0 0;
+  }
+  body.android-phone-ux .focus-workspace.is-running {
+    display: flex;
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: calc(18px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: 0;
+  }
+  body.android-phone-ux .focus-mode-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.android-phone-ux .focus-mode-options button { min-height: 82px; padding: 12px; border-radius: 14px; text-align: left; }
+  body.android-phone-ux .focus-duration-fields,
+  body.android-phone-ux .focus-duration-pair { gap: 8px; }
+  body.android-phone-ux .focus-duration-fields input,
+  body.android-phone-ux .focus-duration-pair input { min-height: 48px; font-size: 16px; }
+  body.android-phone-ux .focus-session-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+  body.android-phone-ux .focus-session-actions > :where(.button, .text-button) { min-height: 50px; }
+
+  body.android-phone-ux :where(.quick-add-backdrop, .quick-create-backdrop, .focus-backdrop) {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  body.android-soft-blur-enabled .app-frame.android-phone-ux .app-topbar {
+    position: relative;
+    isolation: isolate;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  body.android-soft-blur-enabled .app-frame.android-phone-ux .app-topbar::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    background: color-mix(in srgb, var(--page-bg) 94%, transparent);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    content: '';
+    pointer-events: none;
+  }
+  body.android-soft-blur-enabled .app-frame.android-phone-ux .global-tab-nav {
+    background: color-mix(in srgb, var(--panel-bg) 95%, transparent);
+    backdrop-filter: blur(7px);
+    -webkit-backdrop-filter: blur(7px);
+  }
+  body.android-soft-blur-enabled .app-frame.android-phone-ux .app-sidebar {
+    background: color-mix(in srgb, var(--panel-muted) 95%, transparent);
+    backdrop-filter: blur(7px);
+    -webkit-backdrop-filter: blur(7px);
+  }
+  body.android-soft-blur-enabled .app-frame.android-phone-ux .android-topbar-quick-add-anchor .quick-add-menu,
+  body.android-soft-blur-enabled .app-frame.android-phone-ux .global-menu,
+  body.android-soft-blur-enabled .app-frame.android-phone-ux .note-more-menu,
+  body.android-soft-blur-enabled .app-frame.android-phone-ux .note-toolbar-popover,
+  body.android-soft-blur-enabled .app-frame.android-phone-ux.notes-active .note-format-tools,
+  body.android-soft-blur-enabled .app-frame.android-phone-ux .search-modal,
+  body.android-soft-blur-enabled .app-frame.android-phone-ux .mood-tracker-popover,
+  body.android-soft-blur-enabled .app-frame.android-phone-ux .quick-create-dialog,
+  body.android-soft-blur-enabled .app-frame.android-phone-ux .focus-workspace:not(.is-running) {
+    background: color-mix(in srgb, var(--panel-bg) 97%, transparent);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+
+  .app-frame.android-phone-ux.android-keyboard-open .global-tab-nav,
+  .app-frame.android-phone-ux.android-keyboard-open .android-topbar-quick-add-anchor { display: none !important; }
+  .app-frame.android-phone-ux.android-keyboard-open .main-content,
+  .app-frame.android-phone-ux.android-keyboard-open .main-content[data-tab='notes'] { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .app-frame.android-phone-ux .app-sidebar,
+    .app-frame.android-phone-ux .app-sidebar.is-collapsed { transition: none; }
+  }
+}
+
+@media (min-width: 701px) {
+  .app-frame.android-phone-ux .app-sidebar,
+  .app-frame.android-phone-ux .app-sidebar.is-collapsed { display: flex; }
+}

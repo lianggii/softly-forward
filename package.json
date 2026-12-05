@@ -1,7 +1,7 @@
 {
-  "name": "flow",
+  "name": "softly-forward",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.1.0",
   "packageManager": "pnpm@11.25.0",
   "engines": {
     "node": ">=22.12.0"
@@ -15,6 +15,10 @@
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
     "desktop:build:rpm": "tauri build --bundles rpm",
+    "desktop:build:windows": "tauri build --bundles nsis,msi",
+    "android:init": "tauri android init && node scripts/patch-tauri-android-build-task.mjs && node scripts/sync-android-sounds.mjs",
+    "android:build:apk": "node scripts/patch-tauri-android-build-task.mjs && node scripts/sync-android-sounds.mjs && tauri android build --apk --target aarch64",
+    "android:build:aab": "node scripts/patch-tauri-android-build-task.mjs && node scripts/sync-android-sounds.mjs && tauri android build --aab --target aarch64",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test"
@@ -22,6 +26,7 @@
   "dependencies": {
     "@tauri-apps/api": "^2.12.4",
     "@tauri-apps/plugin-notification": "^2.7.0",
+    "firebase": "^13.1.0",
     "idb": "^8.0.3",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",

@@ -1,9 +1,9 @@
 import { habitLogsRepository, habitsRepository, scheduleRulesRepository, taskOccurrencesRepository, tasksRepository } from '../data/repositories';
 import { resolveScheduledHabits, resolveScheduledTasks } from '../data/schedule';
-import { getFlowNotificationPermission, reminderSettingsChangedEvent, showFlowNotification } from './desktop';
+import { getAppNotificationPermission, reminderSettingsChangedEvent, showAppNotification } from './platform';
 
-const enabledKey = 'flow-reminders-enabled';
-const bedtimeKey = 'flow-bedtime';
+const enabledKey = 'softly-forward-reminders-enabled';
+const bedtimeKey = 'softly-forward-bedtime';
 
 function localDateToday(): string {
   const now = new Date();
@@ -32,7 +32,7 @@ export function startReminderScheduler(onError: (error: unknown) => void): () =>
     busy = true;
     clearTimers();
     try {
-      if (window.localStorage.getItem(enabledKey) !== 'true' || await getFlowNotificationPermission() !== 'granted') return;
+      if (window.localStorage.getItem(enabledKey) !== 'true' || await getAppNotificationPermission() !== 'granted') return;
 
       const localDate = localDateToday();
       const [habits, rules, logs, tasks, occurrences] = await Promise.all([
@@ -57,23 +57,23 @@ export function startReminderScheduler(onError: (error: unknown) => void): () =>
         const isDone = item.id.startsWith('routine-')
           ? routineStatus === 'completed' || routineStatus === 'skipped'
           : taskStatus === 'completed' || taskStatus === 'skipped';
-        const key = `flow-notified:${localDate}:${item.id}:${item.time}`;
+        const key = `softly-forward-notified:${localDate}:${item.id}:${item.time}`;
         if (isDone || window.localStorage.getItem(key)) continue;
         const delay = scheduleAt(item.time).getTime() - Date.now();
         if (delay <= 0) continue;
         timers.push(window.setTimeout(() => {
-          void showFlowNotification('Flow reminder', item.label, key)
+          void showAppNotification('Softly Forward reminder', item.label, key)
             .then(() => window.localStorage.setItem(key, 'sent'))
             .catch(onError);
         }, delay));
       }
 
       const bedtime = window.localStorage.getItem(bedtimeKey) ?? '22:00';
-      const key = `flow-bedtime-notified:${localDate}`;
+      const key = `softly-forward-bedtime-notified:${localDate}`;
       const delay = scheduleAt(bedtime).getTime() - Date.now();
       if (delay > 0 && !window.localStorage.getItem(key)) {
         timers.push(window.setTimeout(() => {
-          void showFlowNotification('Flow · Finish day', 'Take a moment to review your day.', key)
+          void showAppNotification('Softly Forward · Finish day', 'Take a moment to review your day.', key)
             .then(() => window.localStorage.setItem(key, 'sent'))
             .catch(onError);
         }, delay));
