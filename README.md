@@ -2,7 +2,7 @@
 
 Softly Forward is a personal workspace for planning your day with less friction. Routines, tasks, agenda, habits, notes, and journal live in one app. It is local-first and works offline. Your data stays on your device by default; no account, app server, analytics, or cloud sync is required.
 
-> **Release status:** The latest public GitHub release is `0.1.0` for Fedora Linux x86_64. This source version is `1.1.0`, prepared on `main` but not tagged or published as a release.
+> **Release status:** The latest public GitHub release is `1.1.0`, with a Fedora Linux x86_64 RPM and an Android ARM64 preview APK. The Android APK uses the standard debug signing key and is intended for testing.
 
 ## Install on Fedora
 
@@ -101,10 +101,10 @@ Local packages are created in `src-tauri/target/release/bundle/rpm/`. Releases u
 
 The same UI and data layer are shared across targets. The system tray and minimize-on-close behavior are desktop-only.
 
-- **Windows:** Run `pnpm desktop:build:windows` on Windows with stable Rust, Node.js/pnpm, Visual Studio C++ Build Tools, and WebView2. Tauri creates MSI and NSIS installers.
-- **Android:** Install Android Studio, Android SDK/NDK, Java 17+, stable Rust, and the Android Rust target. Initialize once with `pnpm android:init -- --ci`, then create an APK with `pnpm android:build:apk` or an AAB with `pnpm android:build:aab`.
+- **Windows:** Run `pnpm desktop:build:windows` on Windows with stable Rust, Node.js/pnpm, Visual Studio C++ Build Tools, and WebView2. Tauri creates MSI and NSIS installers. A Windows build has not yet been published.
+- **Android:** Install Android Studio, Android SDK/NDK, Java 17+, stable Rust, and the Android Rust target. Initialize once with `pnpm android:init -- --ci`, then create an APK with `pnpm android:build:apk` or an AAB with `pnpm android:build:aab`. The 1.1.0 preview APK is debug-signed; a production release requires a separately managed release keystore.
 
-Windows and Android builds have not yet been published and need validation on their target devices.
+The Android preview APK still needs validation on target devices.
 
 ## Current limitations
 

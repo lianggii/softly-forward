@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 — prepared for release
+## 1.1.0 — released
 
 - Rebranded the app as Softly Forward across the interface, package metadata, desktop identity, PWA, icons, and documentation; preserved existing local data and legacy backup import.
 - Added editable routine blocks and adaptive planning that reallocates time only within the active block, reserves calendar events, and leaves elapsed blocks unchanged.
@@ -15,6 +15,7 @@
 - Added a dedicated Android phone shell, bottom navigation, compact navigation drawer, opt-in soft blur, and a focused Mood / Journal check-in sheet.
 - Added Focus modes, notebooks and Markdown notes, independent habits, daily journal review, local sound cues and ambience, optional Google sync, and device reminder settings.
 - Added a consistent Softly Forward identity for desktop, Android, and web previews while retaining the legacy local data location for upgrades.
+- Published a Fedora Linux x86_64 RPM and an Android ARM64 preview APK. The APK is signed with the standard Android debug key for testing; production Android releases require a release keystore.
 
 ## 0.1.0 — initial Linux release
 
